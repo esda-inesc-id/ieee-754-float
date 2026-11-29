@@ -145,10 +145,7 @@ same data, which accumulates until \sig{make coverage-clean} or \sig{make clean}
 clear it after changing the RTL. \sig{make coverage-report} merges all the runs of
 each unit, whatever their test or format: a point is covered if any run covers it.
 It writes \file{<unit>/hw/sim/cov/coverage.rpt}, with the coverage of each source
-file, the points not covered and the waived points, and annotated sources in
-\file{<unit>/hw/sim/cov/annotated}. It fails if a point is neither covered nor
-waived.
-
-The file \file{lib/sim/coverage\_waivers.txt} waives the bits that never toggle for
-a reason, each with that reason. It is empty: every line and every toggle of every
-unit is covered.
+file and the points not covered, and annotated sources in
+\file{<unit>/hw/sim/cov/annotated}. It fails if a point is not covered. Nothing is
+excluded: logic that cannot be reached is removed, and reachable logic gets a test.
+Every line and every toggle of every unit is covered.
