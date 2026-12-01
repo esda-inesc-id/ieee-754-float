@@ -337,21 +337,24 @@ module fmac_core #(
    localparam RSHIFT_LIM = MAN_W + 2;
 
    // Normalize
-   localparam LSC_W = $clog2(ACC_W + EXTRA + 2);
+   localparam LSC_W = $clog2(ACC_W + EXTRA + 1);
    localparam OFFSET = LGUARD_W + 4;  // the top accumulator bit has weight 2**(OFFSET-1)
 
+   // the top bit of the XOR is always 0, so cls counts the bits below it: the leading sign
+   // bits are lsc + 1, and the shifts and exponents below take that 1 as a constant
    wire [LSC_W-1:0] lsc;
    cls #(
-      .DATA_W(ACC_W + EXTRA + 1)
+      .DATA_W(ACC_W + EXTRA)
    ) cls0 (
-      .data_in (acc_man_reg ^ {(ACC_W + EXTRA + 1) {res_sign_int}}),
+      .data_in (acc_man_reg[ACC_W+EXTRA-1:0] ^ {(ACC_W + EXTRA) {res_sign_int}}),
       .data_out(lsc)
    );
 
-   wire [EXP_W+1:0] exp_diff = EXP_MIN[EXP_W+1:0] - acc_exp_reg + lsc;
+   wire [EXP_W+1:0] exp_diff = EXP_MIN[EXP_W+1:0] + 1'b1 - acc_exp_reg + lsc;
    wire [EXP_W+1:0] exp_diff2 = EXP_MIN[EXP_W+1:0] - acc_exp_reg;
-   wire [EXP_W+1:0] exp_diff2_1 = acc_exp_reg - EXP_MIN[EXP_W+1:0];
+   wire [EXP_W+1:0] exp_diff2_1 = acc_exp_reg - EXP_MIN[EXP_W+1:0] - 1'b1;
 
+   // the left shift less 1
    wire [EXP_W+1:0] lshift = exp_diff[EXP_W+1] ? lsc : exp_diff2_1;
 
    localparam RSH_W = $clog2(RSHIFT_LIM + 1);
@@ -360,11 +363,12 @@ module fmac_core #(
    wire [ACC_W+EXTRA+RSHIFT_LIM:0] man_rsht = $signed({acc_man_reg, {RSHIFT_LIM{1'b0}}}) >>> rshift;
 
    // never negative and below 2**(EXP_W+1), so computed in EXP_W+1 bits
-   wire [EXP_W:0] exp_norm = acc_exp_reg[EXP_W:0] - lshift[EXP_W:0] + (OFFSET - 1);
+   wire [EXP_W:0] exp_norm = acc_exp_reg[EXP_W:0] - lshift[EXP_W:0] + (OFFSET - 2);
    wire [ACC_W+EXTRA:0] man_rsht_st = {
       man_rsht[ACC_W+EXTRA+RSHIFT_LIM:RSHIFT_LIM+1], |man_rsht[RSHIFT_LIM:0]
    };
-   wire [ACC_W+EXTRA:0] man_norm = exp_diff2[EXP_W+1] ? acc_man_reg << lshift : man_rsht_st;
+   wire [ACC_W+EXTRA:0] man_norm = exp_diff2[EXP_W+1] ?
+      {acc_man_reg[ACC_W+EXTRA-1:0], 1'b0} << lshift : man_rsht_st;
 
    wire [EXP_W:0] exp_adjust = exp_norm;
    wire [MAN_W+EXTRA-1:0] man_adjust = {

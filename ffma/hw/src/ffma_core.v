@@ -149,22 +149,26 @@ module ffma_core #(
    // Alignment of the magnitudes: the smaller term is shifted right with a sticky bit
    wire comp = $signed(P_exp_reg) >= $signed(Q_exp_reg);
    wire [EXP_W+1:0] big_exp = comp ? P_exp_reg : Q_exp_reg;
-   wire [EXP_W+1:0] diff_exp = comp ? P_exp_reg - Q_exp_reg : Q_exp_reg - P_exp_reg;
+   wire [EXP_W+1:0] P_Q_exp = P_exp_reg - Q_exp_reg;
    wire [2*MAN_W-1:0] big_m = comp ? P_man_reg : {1'b0, Q_man_reg, {(MAN_W - 1) {1'b0}}};
-   wire [2*MAN_W-1:0] small_m = comp ? {1'b0, Q_man_reg, {(MAN_W - 1) {1'b0}}} : P_man_reg;
    wire big_sign = comp ? P_sign_reg : Q_sign_reg;
    wire small_sign = comp ? Q_sign_reg : P_sign_reg;
 
-   // in the word, the terms sit EXTRA bits above its least significant bit; a shift of
-   // SH_MAX or more leaves only the sticky bit
+   // In the word, the terms sit EXTRA bits above its least significant bit, the smaller one
+   // shifted right by the exponent difference. That shift leaves the top bit 0: c's top bit
+   // is 0 as a product, and the product is the smaller term only when the difference is 1 or
+   // more. So the top bit is dropped: c is taken one bit higher and shifted by the
+   // difference, the product shifted by the difference less 1 (~(P - Q) = Q - P - 1). A
+   // shift of SH_SAT or more leaves only the sticky bit.
    localparam SH_MAX = 2 * MAN_W + EXTRA + 1;
-   localparam SH_W = $clog2(SH_MAX + 1);
-   wire [SH_W-1:0] shift = (diff_exp > SH_MAX) ? SH_MAX[SH_W-1:0] : diff_exp[SH_W-1:0];
-   wire [2*MAN_W+SH_MAX-1:0] small_in = {small_m, {SH_MAX{1'b0}}} >> shift;
+   localparam SH_SAT = SH_MAX - 1;
+   localparam SH_W = $clog2(SH_MAX);
+   wire [2*MAN_W-1:0] small_m = comp ? {Q_man_reg, {MAN_W{1'b0}}} : P_man_reg;
+   wire [EXP_W+1:0] diff_exp = comp ? P_Q_exp : ~P_Q_exp;
+   wire [SH_W-1:0] shift = (diff_exp > SH_SAT) ? SH_SAT[SH_W-1:0] : diff_exp[SH_W-1:0];
+   wire [2*MAN_W+SH_MAX-2:0] small_in = {small_m, {(SH_MAX - 1) {1'b0}}} >> shift;
    wire sticky = |small_in[SH_MAX-EXTRA:0];
-   wire [ACC_W+EXTRA:0] small_al = {
-      2'b00, small_in[2*MAN_W+SH_MAX-1:SH_MAX-EXTRA+1], sticky
-   };
+   wire [ACC_W+EXTRA-3:0] small_al = {small_in[2*MAN_W+SH_MAX-2:SH_MAX-EXTRA+1], sticky};
 
    // pipeline stage 3: the terms in one's complement, completed by the carries
    reg [EXP_W+1:0] S_exp_reg;
@@ -181,7 +185,7 @@ module ffma_core #(
       end else begin
          S_exp_reg <= big_exp;
          S_a_reg   <= {2'b00, big_m, {EXTRA{1'b0}}} ^ {(ACC_W + EXTRA + 1) {big_sign}};
-         S_b_reg   <= small_al ^ {(ACC_W + EXTRA + 1) {small_sign}};
+         S_b_reg   <= {{3{small_sign}}, small_al ^ {(ACC_W + EXTRA - 2) {small_sign}}};
          cin_a     <= big_sign;
          cin_b     <= small_sign;
          valid_d3  <= valid_d2;
@@ -245,21 +249,24 @@ module ffma_core #(
    localparam RSHIFT_LIM = MAN_W + 2;
 
    // Normalize
-   localparam LSC_W = $clog2(ACC_W + EXTRA + 2);
+   localparam LSC_W = $clog2(ACC_W + EXTRA + 1);
    localparam OFFSET = LGUARD_W + 4;  // the top accumulator bit has weight 2**(OFFSET-1)
 
+   // the top bit of the XOR is always 0, so cls counts the bits below it: the leading sign
+   // bits are lsc + 1, and the shifts and exponents below take that 1 as a constant
    wire [LSC_W-1:0] lsc;
    cls #(
-      .DATA_W(ACC_W + EXTRA + 1)
+      .DATA_W(ACC_W + EXTRA)
    ) cls0 (
-      .data_in (acc_man_reg ^ {(ACC_W + EXTRA + 1) {res_sign_int}}),
+      .data_in (acc_man_reg[ACC_W+EXTRA-1:0] ^ {(ACC_W + EXTRA) {res_sign_int}}),
       .data_out(lsc)
    );
 
-   wire [EXP_W+1:0] exp_diff = EXP_MIN[EXP_W+1:0] - acc_exp_reg + lsc;
+   wire [EXP_W+1:0] exp_diff = EXP_MIN[EXP_W+1:0] + 1'b1 - acc_exp_reg + lsc;
    wire [EXP_W+1:0] exp_diff2 = EXP_MIN[EXP_W+1:0] - acc_exp_reg;
-   wire [EXP_W+1:0] exp_diff2_1 = acc_exp_reg - EXP_MIN[EXP_W+1:0];
+   wire [EXP_W+1:0] exp_diff2_1 = acc_exp_reg - EXP_MIN[EXP_W+1:0] - 1'b1;
 
+   // the left shift less 1
    wire [EXP_W+1:0] lshift = exp_diff[EXP_W+1] ? lsc : exp_diff2_1;
 
    localparam RSH_W = $clog2(RSHIFT_LIM + 1);
@@ -268,11 +275,12 @@ module ffma_core #(
    wire [ACC_W+EXTRA+RSHIFT_LIM:0] man_rsht = $signed({acc_man_reg, {RSHIFT_LIM{1'b0}}}) >>> rshift;
 
    // never negative and below 2**(EXP_W+1), so computed in EXP_W+1 bits
-   wire [EXP_W:0] exp_norm = acc_exp_reg[EXP_W:0] - lshift[EXP_W:0] + (OFFSET - 1);
+   wire [EXP_W:0] exp_norm = acc_exp_reg[EXP_W:0] - lshift[EXP_W:0] + (OFFSET - 2);
    wire [ACC_W+EXTRA:0] man_rsht_st = {
       man_rsht[ACC_W+EXTRA+RSHIFT_LIM:RSHIFT_LIM+1], |man_rsht[RSHIFT_LIM:0]
    };
-   wire [ACC_W+EXTRA:0] man_norm = exp_diff2[EXP_W+1] ? acc_man_reg << lshift : man_rsht_st;
+   wire [ACC_W+EXTRA:0] man_norm = exp_diff2[EXP_W+1] ?
+      {acc_man_reg[ACC_W+EXTRA-1:0], 1'b0} << lshift : man_rsht_st;
 
    wire [EXP_W:0] exp_adjust = exp_norm;
    wire [MAN_W+EXTRA-1:0] man_adjust = {

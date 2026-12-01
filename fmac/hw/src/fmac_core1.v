@@ -177,21 +177,24 @@ module fmac_core1 #(
    // exponent at which the normalized result has the subnormal exponent (1)
    localparam EXP_MIN = -(LGUARD_W + 2);
    localparam RSHIFT_LIM = MAN_W + 2;
-   localparam LSC_W = $clog2(ACC_W + EXTRA + 2);
+   localparam LSC_W = $clog2(ACC_W + EXTRA + 1);
    localparam OFFSET = LGUARD_W + 4;  // the top accumulator bit has weight 2**(OFFSET-1)
 
-   // the leading sign bits of the accumulator are the leading zeros of its XOR with the sign
+   // the leading sign bits of the accumulator are the leading zeros of its XOR with the sign;
+   // the top bit of the XOR is always 0, so cls counts the bits below it: the leading sign
+   // bits are lsc + 1, and the shifts and exponents below take that 1 as a constant
    wire [LSC_W-1:0] lsc;
    cls #(
-      .DATA_W(ACC_W + EXTRA + 1)
+      .DATA_W(ACC_W + EXTRA)
    ) cls0 (
-      .data_in (acc_man_reg ^ {(ACC_W + EXTRA + 1) {res_sign}}),
+      .data_in (acc_man_reg[ACC_W+EXTRA-1:0] ^ {(ACC_W + EXTRA) {res_sign}}),
       .data_out(lsc)
    );
 
-   wire [AE_W-1:0] exp_diff = EXP_MIN[AE_W-1:0] - acc_exp_reg + lsc;
+   wire [AE_W-1:0] exp_diff = EXP_MIN[AE_W-1:0] + 1'b1 - acc_exp_reg + lsc;
    wire [AE_W-1:0] exp_diff2 = EXP_MIN[AE_W-1:0] - acc_exp_reg;
-   wire [AE_W-1:0] exp_diff2_1 = acc_exp_reg - EXP_MIN[AE_W-1:0];
+   wire [AE_W-1:0] exp_diff2_1 = acc_exp_reg - EXP_MIN[AE_W-1:0] - 1'b1;
+   // the left shift less 1
    wire [AE_W-1:0] lshift = exp_diff[AE_W-1] ? lsc : exp_diff2_1;
 
    // right shift of a result below the subnormal exponent; the accumulator's exponent is
@@ -202,7 +205,8 @@ module fmac_core1 #(
    wire [ACC_W+EXTRA:0] man_rsht_st = {
       man_rsht[ACC_W+EXTRA+RSHIFT_LIM:RSHIFT_LIM+1], |man_rsht[RSHIFT_LIM:0]
    };
-   wire [ACC_W+EXTRA:0] man_norm = exp_diff2[AE_W-1] ? acc_man_reg << lshift : man_rsht_st;
+   wire [ACC_W+EXTRA:0] man_norm = exp_diff2[AE_W-1] ?
+      {acc_man_reg[ACC_W+EXTRA-1:0], 1'b0} << lshift : man_rsht_st;
 
    // the result's exponent, never negative; with a wider accumulator exponent (XE > 0),
    // from 2**(EXP_W+1)-1 up it saturates at 2**(EXP_W+1)-2, an overflow for pack that a
@@ -210,7 +214,7 @@ module fmac_core1 #(
    function [EXP_W:0] res_exp_f(input [AE_W-1:0] acc_exp, input [AE_W-1:0] lsh);
       reg [AE_W-1:0] e;
       begin
-         e = acc_exp - lsh + (OFFSET - 1);
+         e = acc_exp - lsh + (OFFSET - 2);
          res_exp_f = (XE > 0 && (e[AE_W-1:EXP_W+1] != 0 || &e[EXP_W:0])) ?
             {{EXP_W{1'b1}}, 1'b0} : e[EXP_W:0];
       end
