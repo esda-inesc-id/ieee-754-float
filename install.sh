@@ -80,15 +80,22 @@ USER_PATH=$PATH
 export PATH="$PREFIX/bin:$HOME/.cargo/bin:$PATH"
 
 #------------------------------------------------------------
-# Verilator (from source: Ubuntu's release is too old)
+# Verilator (from source: Ubuntu's release is too old), with upstream's fix of the toggle
+# coverage of signals wider than 64 bits (verilator 922c824f0b, #9219; after 5.054): without
+# it, a 32-bit word's toggles are also counted on the higher words, hiding real misses
 #------------------------------------------------------------
-if verilator --version 2>/dev/null | grep -q "Verilator ${VERILATOR_TAG#v} "; then
-    echo "==> Verilator $VERILATOR_TAG already installed, skipping"
+COV_FIX='j < std::min(VL_EDATASIZE, width - i * VL_EDATASIZE)'
+cov_h() { echo "$(dirname "$(dirname "$(command -v verilator)")")/share/verilator/include/verilated_cov.h"; }
+if verilator --version 2>/dev/null | grep -q "Verilator ${VERILATOR_TAG#v} " &&
+   grep -qF "$COV_FIX" "$(cov_h)" 2>/dev/null; then
+    echo "==> Verilator $VERILATOR_TAG (with the coverage fix) already installed, skipping"
 else
-    echo "==> Building Verilator $VERILATOR_TAG into $PREFIX"
+    echo "==> Building Verilator $VERILATOR_TAG, with the coverage fix, into $PREFIX"
     SRC=$(mktemp -d)
     TMP_DIRS+=("$SRC")
     git clone -q --depth 1 --branch "$VERILATOR_TAG" https://github.com/verilator/verilator "$SRC"
+    sed -i 's/j < width - i \* VL_EDATASIZE;/'"$COV_FIX"';/' "$SRC/include/verilated_cov.h"
+    [ "$(grep -cF "$COV_FIX" "$SRC/include/verilated_cov.h")" = 2 ]
     (cd "$SRC" && autoconf && ./configure --prefix="$PREFIX" && make -j"$(nproc)" && make install)
 fi
 
