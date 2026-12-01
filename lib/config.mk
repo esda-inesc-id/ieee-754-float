@@ -10,7 +10,7 @@ REMOTE_ROOT_DIR?=sandbox/ieee-754-float
 
 # SIMULATION: Xcelium runs on CADENCE_SERVER when it is set; an empty server runs locally
 SIMULATOR_LIST=icarus xezim xsim xcelium verilator
-SIMULATOR?=icarus
+SIMULATOR?=xezim
 ifeq ($(SIMULATOR),xcelium)
 SIM_SERVER?=$(CADENCE_SERVER)
 SIM_USER?=$(CADENCE_USER)

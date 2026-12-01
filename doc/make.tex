@@ -42,7 +42,8 @@ command line. Table~\ref{tab:make_targets} lists the targets.
 
 Table~\ref{tab:make_sim_vars} lists the simulation variables, and
 Chapter~\ref{ch:sim} describes the testbenches. Clean before a run that changes
-\sig{VCD}, because the Icarus executable depends only on the source files:
+\sig{VCD}, because the compiled testbench (Icarus, xsim, Xcelium, Verilator) depends
+only on the source files:
 
 \begin{shcode}
 make clean CORE=fadd
@@ -51,7 +52,7 @@ make sim-waves CORE=fadd
 \end{shcode}
 
 \begin{threetable}{Simulation Variables}{tab:make_sim_vars}{Variable}{Default}{Description}{3.6cm}{2.5cm}
-\sig{SIMULATOR} & \sig{icarus} & One of \sig{icarus}, \sig{xezim}, \sig{xsim}, \sig{xcelium}, \sig{verilator}. \\ \hline
+\sig{SIMULATOR} & \sig{xezim} & One of \sig{xezim}, \sig{icarus}, \sig{xsim}, \sig{xcelium}, \sig{verilator}. \\ \hline
 \sig{VCD} & not set & \sig{1} dumps the waveforms to \file{<unit>.vcd} in \file{<unit>/hw/sim}. \\ \hline
 \sig{CADENCE\_SERVER} & not set & With \sig{SIMULATOR=xcelium}, the server that runs \sig{sim} and the test targets through \sig{ssh}. Empty runs them locally. \\ \hline
 \sig{CADENCE\_USER} & not set & User on the server. \\ \hline

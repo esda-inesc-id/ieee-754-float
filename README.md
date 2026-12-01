@@ -47,6 +47,6 @@ make doc                     # build the user guide
 make clean                   # remove generated files
 ```
 
-`SIMULATOR` selects `icarus` (default), `xezim`, `xsim`, `xcelium` or `verilator`.
+`SIMULATOR` selects `xezim` (default), `icarus`, `xsim`, `xcelium` or `verilator`.
 Xcelium and Genus run on `CADENCE_SERVER` and Vivado on `VIVADO_SERVER`; an
 empty server runs the tool locally.
