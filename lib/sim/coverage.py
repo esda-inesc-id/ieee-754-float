@@ -97,7 +97,7 @@ def main():
     report = "\n".join(lines + ["", "Not covered:"] + (detail or ["  none"])) + "\n"
     with open(os.path.join(cov_dir, "coverage.rpt"), "w") as f:
         f.write(report)
-    print("\n".join(lines))
+    print("\n".join(lines + (["", "Not covered:"] + detail if detail else [])))
     print(f"details: {os.path.join(os.getcwd(), cov_dir, 'coverage.rpt')}")
     return 1 if uncovered else 0
 
