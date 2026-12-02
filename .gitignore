@@ -34,6 +34,8 @@ XCKU
 # TestFloat
 lib/sim/testfloat-build
 *.tv
+*.exp
 testfloat_*.rpt
-streams.rpt
+streams*.rpt
+exhaustive_*.rpt
 mix.rpt

@@ -32,8 +32,11 @@ module unpack #(
       if (SPECIAL == 0) begin : gen_ieee
          assign nan      = exp_ones & frac_nz;
          assign infinite = exp_ones & ~frac_nz;
-      end else begin : gen_no_inf
-         assign nan      = (SPECIAL == 1) & exp_ones & (&fraction);
+      end else if (SPECIAL == 1) begin : gen_fn
+         assign nan      = exp_ones & (&fraction);
+         assign infinite = 1'b0;
+      end else begin : gen_finite
+         assign nan      = 1'b0;
          assign infinite = 1'b0;
       end
    endgenerate

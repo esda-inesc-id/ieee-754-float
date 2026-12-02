@@ -103,7 +103,11 @@ module fmac_core1 #(
    wire acc_rnd = acc_man_reg[EXTRA-1] & (acc_man_reg[EXTRA] | (|acc_man_reg[EXTRA-2:0]));
    wire [ACC_W:0] acc_fb = acc_man_reg[ACC_W+EXTRA:EXTRA] + {{ACC_W{1'b0}}, acc_rnd};
    wire ovf = ^acc_man_reg[ACC_W+EXTRA-:2];
-   wire undf = (~^acc_man_reg[ACC_W+EXTRA-1-:2]) & (|acc_man_reg);
+   // the two bits below the sign are equal, and the accumulator is not zero; undf matters
+   // only without ovf, when the sign equals the bit below it, so in the nonzero test the
+   // sign stands for both bits
+   wire undf = (~^acc_man_reg[ACC_W+EXTRA-1-:2]) &
+      (|{acc_man_reg[ACC_W+EXTRA], acc_man_reg[ACC_W+EXTRA-3:0]});
    wire [AE_W-1:0] fb_exp = ~valid_d1 ? EXP_ZERO :
       ovf ? acc_exp_reg + 1'b1 :
       undf ? acc_exp_reg - 1'b1 :
@@ -206,18 +210,20 @@ module fmac_core1 #(
 
    wire [AE_W-1:0] exp_diff = EXP_MIN[AE_W-1:0] + 1'b1 - acc_exp_reg + lsc;
 
-   // the result's exponent, never negative; with a wider accumulator exponent (XE > 0),
-   // from 2**(EXP_W+1)-1 up it saturates at 2**(EXP_W+1)-2, an overflow for pack that a
-   // rounding carry cannot wrap
-   function [EXP_W:0] res_exp_f(input [AE_W-1:0] acc_exp, input [AE_W-1:0] lsh);
-      reg [AE_W-1:0] e;
-      begin
-         e = acc_exp - lsh + (OFFSET - 2);
-         res_exp_f = (XE > 0 && (e[AE_W-1:EXP_W+1] != 0 || &e[EXP_W:0])) ?
-            {{EXP_W{1'b1}}, 1'b0} : e[EXP_W:0];
-      end
-   endfunction
+   // the result's exponent, from the left shift less 1 (res_lsh), never negative; with a
+   // wider accumulator exponent (XE > 0), from 2**(EXP_W+1)-1 up it saturates at
+   // 2**(EXP_W+1)-2, an overflow for pack that a rounding carry cannot wrap
+   wire [AE_W-1:0] res_lsh;
+   wire [AE_W-1:0] res_e = acc_exp_reg - res_lsh + (OFFSET - 2);
+   wire [EXP_W:0] res_exp_s;
    generate
+      if (XE > 0) begin : gen_exp_sat
+         assign res_exp_s = (res_e[AE_W-1:EXP_W+1] != 0 || &res_e[EXP_W:0]) ?
+            {{EXP_W{1'b1}}, 1'b0} : res_e[EXP_W:0];
+      end else begin : gen_exp
+         assign res_exp_s = res_e[EXP_W:0];
+      end
+
       if (SUBNORMALS) begin : gen_sub_out
          wire [AE_W-1:0] exp_diff2 = EXP_MIN[AE_W-1:0] - acc_exp_reg;
          wire [AE_W-1:0] exp_diff2_1 = acc_exp_reg - EXP_MIN[AE_W-1:0] - 1'b1;
@@ -236,7 +242,8 @@ module fmac_core1 #(
          wire [ACC_W+EXTRA:0] man_norm = exp_diff2[AE_W-1] ?
             {acc_man_reg[ACC_W+EXTRA-1:0], 1'b0} << lshift : man_rsht_st;
 
-         assign res_exp = res_exp_f(acc_exp_reg, lshift);
+         assign res_lsh = lshift;
+         assign res_exp = res_exp_s;
          assign res_man = {
             man_norm[ACC_W+EXTRA-:MAN_W+EXTRA-1], |man_norm[ACC_W+EXTRA-(MAN_W+EXTRA-1):0]
          };
@@ -246,7 +253,8 @@ module fmac_core1 #(
          // the normalized accumulator without its sign bit
          wire [ACC_W+EXTRA-1:0] man_norm = acc_man_reg[ACC_W+EXTRA-1:0] << lsc;
 
-         assign res_exp = tiny ? {(EXP_W + 1) {1'b0}} : res_exp_f(acc_exp_reg, {{(AE_W - LSC_W) {1'b0}}, lsc});
+         assign res_lsh = {{(AE_W - LSC_W) {1'b0}}, lsc};
+         assign res_exp = tiny ? {(EXP_W + 1) {1'b0}} : res_exp_s;
          assign res_man = tiny ? {(MAN_W + EXTRA) {1'b0}} : {
             man_norm[ACC_W+EXTRA-1-:MAN_W+EXTRA-1], |man_norm[ACC_W+EXTRA-1-(MAN_W+EXTRA-1):0]
          };

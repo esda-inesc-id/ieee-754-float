@@ -10,17 +10,23 @@ covered nor waived, or if a waiver matches a covered point. A point covers all t
 instances of its source line and every format: it is hit if any instance in any run hits
 it. Testbench files are left out.
 
+The metrics follow Xcelium's: block (Verilator's line coverage: every statement block),
+expression (every input combination of a condition's terms that decides it), toggle and
+FSM (state and transition) coverage.
+
 A waiver excludes only logic that is needed in some configuration but proven unreachable
 in the one tested, and carries the proof. Each line of the waiver file:
 
-  <units> <file> <signal regex> <bits> <proof>
+  <units> <file> <signal> <bits> <proof>
 
-<units> is a comma-separated list or *; <file> a source file name or *. <signal regex>
-matches a signal's full name, or is "line" to waive source lines. <bits> is all, msb,
-top<N> (the N top bits), low<N> (the N low bits) or a comma-separated list of bit
-indices (of line numbers for "line"). A signal's width is its widest in any format.
-<proof> is required: why the points can never be hit, or the commit that proves it. A
-waived point that is hit fails the report: its proof is wrong.
+<units> is a comma-separated list or *; <file> a source file name or *. <signal> is a
+regex matching a signal's full name (toggle), or "line", "expr" or "fsm" to waive the
+block, expression or FSM points of source lines; "expr:<regex>" waives only the
+expression points whose text the regex matches (as printed in the report). <bits> is all,
+msb, top<N> (the N top bits), low<N> (the N low bits) or a comma-separated list of bit
+indices (of line numbers for line, expr and fsm). A signal's width is its widest in any
+format. <proof> is required: why the points can never be hit, or the commit that proves
+it. A waived point that is hit fails the report: its proof is wrong.
 """
 
 import collections
@@ -31,6 +37,8 @@ import subprocess
 import sys
 
 FIELD = re.compile("\x01([^\x02]+)\x02([^\x01]*)")
+# the point kinds of source lines (not toggles), with their report names
+LINE_KINDS = (("line", "Block"), ("expr", "Expression"), ("fsm", "FSM"))
 
 
 def points(dat):
@@ -41,6 +49,14 @@ def points(dat):
                 continue
             key, count = line[3:].rsplit("' ", 1)
             yield dict(FIELD.findall(key)), int(count)
+
+
+def kind_of(page):
+    """The point kind of a Verilator coverage page: toggle, expr, fsm or line."""
+    for prefix, kind in (("v_toggle", "toggle"), ("v_expr", "expr"), ("v_fsm", "fsm")):
+        if page.startswith(prefix):
+            return kind
+    return "line"
 
 
 def load_waivers(path):
@@ -72,17 +88,28 @@ def bit_matches(bits, bit, width):
     return bit in {int(b) for b in bits.split(",")}
 
 
-def waiver_of(waivers, unit, base, sig, bit, width):
-    """The first waiver of this point (sig "line" and bit the line number for lines), or None."""
+def waiver_of(waivers, unit, base, sig, bit, width, text=""):
+    """The first waiver of this point (sig line, expr or fsm, bit the line number and text
+    the point's text for those), or None."""
     for w in waivers:
         units, file, sig_re, bits, _ = w
         if "*" not in units and unit not in units:
             continue
-        if file not in ("*", base) or not sig_re.fullmatch(sig):
+        if file not in ("*", base):
+            continue
+        pat = sig_re.pattern
+        if sig == "expr" and pat.startswith("expr:"):
+            if not re.fullmatch(pat[5:], text):
+                continue
+        elif not sig_re.fullmatch(sig):
             continue
         if bit_matches(bits, bit, width):
             return w
     return None
+
+
+def pct(hit, total):
+    return f"{hit:>5}/{total:<5}{100 * hit / max(total, 1):6.1f}%"
 
 
 def main():
@@ -107,7 +134,7 @@ def main():
         path = os.path.normpath(fields.get("f", ""))
         if path.endswith("_tb.v"):
             continue
-        kind = "toggle" if fields.get("page", "").startswith("v_toggle") else "line"
+        kind = kind_of(fields.get("page", ""))
         hits[(path, kind, int(fields.get("l", 0)), fields.get("o", ""))] += count
 
     def split(name):
@@ -123,26 +150,47 @@ def main():
             width[(path, sig)] = max(width[(path, sig)], bit + 1)
 
     files = sorted({k[0] for k in hits})
-    lines = [f"Coverage of {unit} ({len(dats)} runs)", "",
-             f"{'File':<16} {'Lines':>17} {'Toggles':>19} {'Waived':>7}"]
+    head = f"{'File':<16}" + "".join(f" {name:>18}" for _, name in LINE_KINDS) + \
+        f" {'Toggle':>18} {'Waived':>7}"
+    lines = [f"Coverage of {unit} ({len(dats)} runs)", "", head]
+    totals = collections.defaultdict(lambda: [0, 0])
     detail, waived_detail, wrong = [], [], []
     uncovered = 0
     for path in files:
         base = os.path.basename(path)
-        missed_lines, waived_lines = set(), collections.defaultdict(set)
-        line_pts = {k: v for k, v in hits.items() if k[0] == path and k[1] == "line"}
-        for k, v in line_pts.items():
-            w = waiver_of(waivers, unit, base, "line", k[2], 0)
-            if w and v:
-                wrong.append(f"  {path}: line {k[2]} is hit but waived ({w[4]})")
-            elif w:
-                waived_lines[w[4]].add(k[2])
-            elif not v:
-                missed_lines.add(k[2])
-        # signal -> bits that miss a toggle direction, not waived; waived ones per proof
+        row, file_detail = f"{base:<16}", []
+        n_waived = 0
+        waived = collections.defaultdict(lambda: collections.defaultdict(set))  # proof -> what -> items
+        for kind, name in LINE_KINDS:
+            pts = {k: v for k, v in hits.items() if k[0] == path and k[1] == kind}
+            missed = collections.defaultdict(list)  # line -> missed point names
+            n = n_hit = 0
+            for k, v in pts.items():
+                w = waiver_of(waivers, unit, base, kind, k[2], 0, k[3])
+                if w:
+                    n_waived += 1
+                    if v:
+                        wrong.append(f"  {path}: {name.lower()} point at line {k[2]} is hit but waived ({w[4]})")
+                    else:
+                        waived[w[4]][f"{name.lower()} lines"].add(k[2])
+                    continue
+                n += 1
+                n_hit += v > 0
+                if not v:
+                    missed[k[2]].append(k[3])
+            totals[kind][0] += n_hit
+            totals[kind][1] += n
+            row += " " + pct(n_hit, n)
+            uncovered += sum(len(m) for m in missed.values())
+            if missed and kind == "line":
+                file_detail.append("  blocks never executed at lines: " + ", ".join(map(str, sorted(missed))))
+            elif missed:
+                for ln in sorted(missed):
+                    for term in sorted(missed[ln]):
+                        file_detail.append(f"  {name.lower()} at line {ln} never seen: {term}")
+        # signal -> bits that miss a toggle direction, not waived
         missed = collections.defaultdict(set)
-        waived = collections.defaultdict(lambda: collections.defaultdict(set))
-        n_tog = n_tog_hit = n_waived = 0
+        n_tog = n_tog_hit = 0
         for k, v in hits.items():
             if k[0] != path or k[1] != "toggle":
                 continue
@@ -160,28 +208,27 @@ def main():
                 n_tog_hit += 1
             else:
                 missed[sig].add(bit)
-        n_waived += sum(len(b) for b in waived_lines.values())
-        lh, lt = sum(1 for k, v in line_pts.items() if v), len(line_pts)
-        lines.append(f"{base:<16} {lh:>5}/{lt:<5}{100 * lh / max(lt, 1):6.1f}% "
-                     f"{n_tog_hit:>5}/{n_tog:<5}{100 * n_tog_hit / max(n_tog, 1):6.1f}% {n_waived:>7}")
-        uncovered += len(missed_lines) + sum(len(b) for b in missed.values())
-        if missed_lines or missed:
-            detail.append(f"\n{path}")
-        if missed_lines:
-            detail.append("  lines never executed: " + ", ".join(map(str, sorted(missed_lines))))
+        totals["toggle"][0] += n_tog_hit
+        totals["toggle"][1] += n_tog
+        lines.append(row + " " + pct(n_tog_hit, n_tog) + f" {n_waived:>7}")
+        uncovered += sum(len(b) for b in missed.values())
         for sig in sorted(missed):
             bits = sorted(missed[sig])
-            detail.append(f"  {sig}: {len(bits)} bit(s) not toggled both ways: {bits}")
-        for proof in sorted(set(waived) | set(waived_lines)):
+            file_detail.append(f"  {sig}: {len(bits)} bit(s) not toggled both ways: {bits}")
+        if file_detail:
+            detail += [f"\n{path}"] + file_detail
+        for proof in sorted(waived):
             waived_detail.append(f"\n{path}: {proof}")
-            if proof in waived_lines:
-                waived_detail.append("  lines: " + ", ".join(map(str, sorted(waived_lines[proof]))))
-            for sig in sorted(waived.get(proof, {})):
-                waived_detail.append(f"  {sig}: {sorted(waived[proof][sig])}")
+            for what in sorted(waived[proof]):
+                waived_detail.append(f"  {what}: {sorted(waived[proof][what])}")
 
     wrong = sorted(set(wrong))  # a toggle point per direction
+    lines.append(f"{'Total':<16}" + "".join(" " + pct(*totals[k]) for k, _ in LINE_KINDS) +
+                 " " + pct(*totals["toggle"]))
     lines.append("")
     lines.append(f"{uncovered} point(s) not covered")
+    if not totals["fsm"][1]:
+        lines.append("no FSM found (Verilator extracts FSMs from case statements on a state register)")
     if wrong:
         lines.append(f"{len(wrong)} waived point(s) hit: their proofs are wrong")
     out = lines + ["", "Not covered:"] + (detail or ["  none"])

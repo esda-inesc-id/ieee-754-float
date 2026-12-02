@@ -17,7 +17,7 @@ MODEL_FMTS?=fp4 fp6 e4m3 e5m2
 MODEL_N?=3000
 MAC_VECTORS=$(abspath $(FPU_DIR)/sw_model/build/mac_vectors)
 
-$(MAC_VECTORS):
+$(MAC_VECTORS): $(FPU_DIR)/sw_model/tests/mac_vectors.c $(wildcard $(FPU_DIR)/sw_model/c/*)
 	$(MAKE) -C $(FPU_DIR)/sw_model build/mac_vectors
 
 streams-model: $(MAC_VECTORS)
@@ -36,4 +36,13 @@ streams-model: $(MAC_VECTORS)
 streams-clean:
 	@rm -f streams.tv streams.out streams.exp streams*.rpt fails_streams.tv
 
-.PHONY: streams streams-model streams-clean
+# the proof of fmac_core1's fp4 coverage waivers (lib/sim/coverage_waivers.txt): every
+# state reachable from reset under any fp4 operands, and the bits ever set in it
+fp4-reach:
+	verilator --cc --exe --build -O2 --public-flat-rw -Wno-fatal -Wno-lint -GEXP_W=2 -GMAN_W=2 \
+	  --Mdir reach_dir --top-module fmac_core1 $(FPU_DIR)/fmac/hw/src/fmac_core1.v \
+	  $(FPU_DIR)/lib/src/cls.v src/fp4_reach.cpp -o fp4_reach > /dev/null
+	reach_dir/fp4_reach
+	@rm -rf reach_dir
+
+.PHONY: streams streams-model streams-clean fp4-reach

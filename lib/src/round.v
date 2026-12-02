@@ -80,11 +80,12 @@ module round #(
    localparam [EXP_W-1:0] EXP_MAX = {{(EXP_W - 1) {1'b1}}, 1'b0};
 
    // a zero mantissa is never an overflow: the exponent of a zero sum can wrap
+   wire             man_nz = |mantissa_rnd_int;
    wire             overflow;
    generate
       if (SPECIAL == 0) begin : gen_ieee
          // exponent_rnd > EXP_MAX: the top bit, or all ones below it
-         assign overflow = (exponent_rnd[EXP_W] | (&exponent_rnd[EXP_W-1:0])) & (|mantissa_rnd_int);
+         assign overflow = (exponent_rnd[EXP_W] | (&exponent_rnd[EXP_W-1:0])) & man_nz;
          wire ovf_inf = (rnd_mode == RTZ) ? 1'b0 :
                           (rnd_mode == RDN) ? sign :
                           (rnd_mode == RUP) ? ~sign : 1'b1;
@@ -92,13 +93,18 @@ module round #(
                              ovf_inf ? {EXP_W{1'b1}} : EXP_MAX;
          assign mantissa_o = ~overflow ? mantissa_rnd :
                              ovf_inf ? {1'b1, {(DATA_W - 1) {1'b0}}} : {DATA_W{1'b1}};
-      end else begin : gen_sat
-         // the largest exponent holds finite numbers; in FN its all-ones mantissa is NaN
-         assign overflow = (exponent_rnd[EXP_W] |
-                            ((SPECIAL == 1) & (&exponent_rnd[EXP_W-1:0]) & (&mantissa_rnd))) &
-                           (|mantissa_rnd_int);
+      end else if (SPECIAL == 1) begin : gen_sat_fn
+         // the largest exponent holds finite numbers, but its all-ones mantissa is NaN (an
+         // all-ones mantissa is not zero)
+         assign overflow = (exponent_rnd[EXP_W] & man_nz) |
+                           ((&exponent_rnd[EXP_W-1:0]) & (&mantissa_rnd));
          assign exponent_o = overflow ? {EXP_W{1'b1}} : exponent_rnd[EXP_W-1:0];
-         assign mantissa_o = overflow ? {{(DATA_W - 1) {1'b1}}, SPECIAL != 1} : mantissa_rnd;
+         assign mantissa_o = overflow ? {{(DATA_W - 1) {1'b1}}, 1'b0} : mantissa_rnd;
+      end else begin : gen_sat
+         // the largest exponent holds finite numbers
+         assign overflow = exponent_rnd[EXP_W] & man_nz;
+         assign exponent_o = overflow ? {EXP_W{1'b1}} : exponent_rnd[EXP_W-1:0];
+         assign mantissa_o = overflow ? {DATA_W{1'b1}} : mantissa_rnd;
       end
    endgenerate
 

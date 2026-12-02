@@ -138,8 +138,10 @@ values of the other parameters. The model comparison of
 Section~\ref{sec:sw_check} also simulates \sig{fpu} and \sig{fmac} at 16/5 and
 64/11, and \sig{fmac} with other guard widths.
 
-\sig{make coverage} runs the regular tests in Verilator with line and toggle
-coverage, and the regular TestFloat runs also in binary16 and binary64
+\sig{make coverage} runs the regular tests in Verilator with the metrics of a
+commercial simulator: block (line), expression (every combination of a condition's
+terms that decides it), toggle and FSM coverage (no unit has a state machine), and
+the regular TestFloat runs also in binary16 and binary64
 (\sig{COV\_FMTS}). Any other run with \sig{SIMULATOR=verilator COV=1} adds to the
 same data, which accumulates until \sig{make coverage-clean} or \sig{make clean};
 clear it after changing the RTL. \sig{make coverage-report} merges all the runs of
@@ -151,5 +153,8 @@ nor waived, or if a waived point is hit.
 
 Logic that cannot be reached is removed, and reachable logic gets a test. A waiver in
 \file{lib/sim/coverage\_waivers.txt} excludes only logic that some configuration needs
-but that is proven unreachable in the one tested, and it carries the proof. The file
-is empty: every line and every toggle of every unit is covered.
+but that is proven unreachable in the one tested, and it carries the proof. Its three
+waivers are in \sig{fmac}: two sticky points that only the 4-bit format cannot reach
+(proven by \sig{make -C fmac/hw/sim fp4-reach}, which enumerates every state of the
+4-bit accumulator reachable from reset), and the top bit of a result exponent that no
+tested format reaches; every other point of every unit is covered.

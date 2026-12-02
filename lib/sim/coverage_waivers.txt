@@ -3,4 +3,6 @@
 # and reachable logic gets a test. Each line carries its proof; a waived point that is hit
 # fails the report. Format:
 #   <units> <file> <signal regex> <bits> <proof>
-# Empty: every line and every toggle of every unit is covered.
+fmac fmac_core1.v expr:\(small_in\[8:0\]\[[01]\]==1\)\s=>\s1 138 fp4 only (small_in[8:0] is fp4's sticky field): these bits need an alignment shift of 9 or 10 with a set low bit of the smaller addend, which no reachable state gives; make -C fmac/hw/sim fp4-reach enumerates every state reachable from reset under any fp4 operands. Wider formats reach them.
+fmac fmac_core1.v expr:\(man_norm\[4:0\]\[0\]==1\)\s=>\s1 248 fp4 only (man_norm[4:0] is fp4's sticky field): every fp4 sum is a multiple of 2^-2, below man_norm[0]'s weight; checked by make -C fmac/hw/sim fp4-reach. Wider formats reach it.
+fmac fmac_core1.v res_e msb res_e (7 bits in fp4, e4m3, e5m2 and f16) is never negative (on the right-shift path it is the constant EXP_MIN+OFFSET-1), and below 64: the accumulator stops growing once every product falls in the sticky bits, so acc_exp <= mul_exp_max + STICKY_BITS and res_e <= that + OFFSET - 2: 17 in fp4 (11 by fp4-reach), 39 in e4m3, 59 in e5m2; binary16 reaches 64 only beyond the 2^16 largest products that the accumulator exponent is sized for.

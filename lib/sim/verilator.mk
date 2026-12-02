@@ -9,7 +9,7 @@ include $(FPU_DIR)/lib/sim/simulation.mk
 VERILATOR_FLAGS=--binary --timing -j 0 -O2 --top-module $(TB_TOP) -Wno-fatal -Wno-lint -Wno-style \
   -Wno-MULTIDRIVEN -Wno-INITIALDLY --Mdir obj_dir
 ifeq ($(COV),1)
-VERILATOR_FLAGS+=--coverage-line --coverage-toggle
+VERILATOR_FLAGS+=--coverage-line --coverage-toggle --coverage-expr --coverage-fsm
 COV_DIR=cov
 # one file per run: the shell process number makes the name unique
 COV_RUN=+verilator+coverage+file+$(COV_DIR)/$(TB_TOP)_$(TF_FMT)$(TF_OP)$(TF_RND)_$$$$.dat
