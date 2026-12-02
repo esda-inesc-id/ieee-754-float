@@ -71,11 +71,18 @@ if [ -n "${APT_ARCHIVES:-}" ]; then
     mkdir -p "$APT_ARCHIVES/partial"
     APT_OPTS=(-o "Dir::Cache::Archives=$APT_ARCHIVES")
 fi
+# apt writes the archives as root: give them back to the user (the CI cache reads them)
+own_archives() {
+    if [ -n "${APT_ARCHIVES:-}" ]; then
+        $SUDO chown -R "$(id -u):$(id -g)" "$APT_ARCHIVES"
+    fi
+}
 $SUDO apt-get update -qq
 DOC_PKGS=(latexmk texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended
     texlive-pictures)
 if [ "$ONLY_DOC" -eq 1 ]; then
     $SUDO apt-get install -y -qq --no-install-recommends "${APT_OPTS[@]}" "${DOC_PKGS[@]}"
+    own_archives
     echo "==> TeX Live installed"
     exit 0
 fi
@@ -92,6 +99,7 @@ if [ "$INSTALL_DOC" -eq 1 ]; then
     APT_PKGS+=("${DOC_PKGS[@]}")
 fi
 $SUDO apt-get install -y -qq "${APT_OPTS[@]}" "${APT_PKGS[@]}"
+own_archives
 
 mkdir -p "$PREFIX/bin"
 USER_PATH=$PATH
