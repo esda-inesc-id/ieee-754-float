@@ -56,21 +56,36 @@ CFG+=TF_DATA_W=$(TF_DATA_W_$(TF_FMT)) TF_EXP_W=$(TF_EXP_W_$(TF_FMT))
 ifeq ($(TF_OP),mulAdd)
 CFG+=TF_3OP
 endif
+# conversions: one operand; an integer result has no NaN
+ifneq ($(filter i32_to ui32_to to_i32 to_ui32,$(TF_OP)),)
+CFG+=TF_1OP
+endif
+ifneq ($(filter to_i32 to_ui32,$(TF_OP)),)
+CFG+=TF_INT_RES
+endif
 # ffma takes the three operands at once
 ifeq ($(CORE),ffma)
 CFG+=TF_FMA
 endif
 # the units with IEEE 754 exception flags; TF_FLAGS=1 compares them with the vectors'
-FLAGS_CORES=ffma
+FLAGS_CORES=ffma fcvt
 ifeq ($(TF_FLAGS)$(filter $(CORE),$(FLAGS_CORES)),1$(CORE))
 CFG+=TF_FLAGS
+endif
+# fcvt funct: bit 1 to an integer, bit 0 unsigned
+ifeq ($(CORE),fcvt)
+TF_FUNCT_i32_to=0
+TF_FUNCT_ui32_to=1
+TF_FUNCT_to_i32=2
+TF_FUNCT_to_ui32=3
+CFG+=TF_FUNCT=$(TF_FUNCT_$(TF_OP))
 endif
 ifeq ($(CORE),fpu)
 TF_FUNCT_add=0
 TF_FUNCT_sub=1
 TF_FUNCT_mul=2
 TF_FUNCT_div=3
-CFG+=TF_FPU TF_FUNCT=$(TF_FUNCT_$(TF_OP))
+CFG+=TF_FUNCT=$(TF_FUNCT_$(TF_OP))
 endif
 else
 TB_TOP=$(CORE)_tb

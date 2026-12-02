@@ -328,6 +328,69 @@ uint64_t ieee754_div(uint64_t a, uint64_t b, int data_w, int exp_w) {
   return pack(&f, rounding_mode, 0, 1, sign, exp_norm, man_norm);
 }
 
+uint64_t ieee754_from_int(uint64_t a, int is_unsigned, int int_w, int data_w, int exp_w) {
+  if (!ieee754_format_ok(data_w, exp_w) || int_w < 2 || int_w > 64) return 0;
+  format f = make_format(data_w, exp_w);
+  uint64_t imask = int_w == 64 ? ~0ull : (1ull << int_w) - 1;
+  a &= imask;
+  int sign = !is_unsigned && (a >> (int_w - 1)) & 1;
+  u128 mag = sign ? (u128)((0 - a) & imask) : (u128)a;
+  if (mag == 0) return 0;
+  int top = 127;
+  while (!((mag >> top) & 1)) top--;
+  // the significand (man_w bits) with guard, round and sticky bits below it
+  int sh = top - (f.man_w - 1) - 3;  // the low bit of the man_w + 3 bits
+  u128 man = sh >= 0 ? (mag >> sh) | (u128)((mag & mask(sh)) != 0) : mag << -sh;
+  uint32_t exp_i = (uint32_t)(f.bias + top);
+  return pack(&f, rounding_mode, 0, 1, sign, exp_i, man);
+}
+
+uint64_t ieee754_to_int(uint64_t a, int is_unsigned, int int_w, int data_w, int exp_w) {
+  if (!ieee754_format_ok(data_w, exp_w) || int_w < 2 || int_w > 64) return 0;
+  format f = make_format(data_w, exp_w);
+  unpacked u = unpack(&f, a);
+  int neg = u.sign && !u.nan;  // a NaN converts as a positive overflow
+  int e = (int)u.exp - f.bias;  // the float is u.man * 2**(e - f_w)
+  int big = u.nan || u.inf || e >= int_w;
+  u128 integer = 0;
+  int guard = 0, rnd_bit = 0, sticky = 0;
+  if (!big) {
+    if (e >= f.f_w) {
+      integer = u.man << (e - f.f_w);
+    } else {
+      int sh = f.f_w - e;  // >= 1
+      if (sh < 120) {
+        integer = u.man >> sh;
+        guard = (int)(u.man >> (sh - 1)) & 1;
+        rnd_bit = sh >= 2 && ((u.man >> (sh - 2)) & 1);
+        sticky = sh >= 3 && (u.man & mask(sh - 2)) != 0;
+      } else {
+        sticky = u.man != 0;
+      }
+    }
+  }
+  int inexact = guard | rnd_bit | sticky, up;
+  switch (rounding_mode) {
+    case IEEE754_RTZ: up = 0; break;
+    case IEEE754_RDN: up = neg && inexact; break;
+    case IEEE754_RUP: up = !neg && inexact; break;
+    case IEEE754_RMM: up = guard; break;
+    default: up = guard & ((int)(integer & 1) | rnd_bit | sticky); break;
+  }
+  u128 mag = integer + (u128)up;
+  u128 lim = (u128)1 << (int_w - 1);  // 2**(int_w - 1)
+  int invalid = is_unsigned ? big || (mag >> int_w) != 0 || (neg && mag != 0)
+                            : big || (neg ? mag > lim : mag >= lim);
+  uint64_t imask = int_w == 64 ? ~0ull : (1ull << int_w) - 1;
+  if (invalid) {
+    exception_flags |= IEEE754_NV;
+    if (is_unsigned) return neg ? 0 : imask;
+    return neg ? (uint64_t)lim : (uint64_t)(lim - 1);
+  }
+  if (inexact) exception_flags |= IEEE754_NX;
+  return (uint64_t)(neg ? (0 - mag) : mag) & imask;
+}
+
 int ieee754_format_ok(int data_w, int exp_w) {
   int man_w = data_w - exp_w;
   return data_w <= 64 && exp_w >= 2 && exp_w <= 11 && man_w >= 6 && man_w <= 53;

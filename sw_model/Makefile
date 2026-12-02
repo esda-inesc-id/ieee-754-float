@@ -94,9 +94,16 @@ $(FMA_FORMATS): tests/fma_formats.c $(MODEL_OBJ) $(MODEL_HDR)
 
 FMA_VECTORS:=$(BUILD_DIR)/fma_vectors
 
-# exhaustive mulAdd vectors of a small format for the RTL testbench (fmac/hw/sim)
+# mulAdd vectors for the RTL testbench: exhaustive of a small format (fmac/hw/sim), or
+# random (ffma/hw/sim model-fma)
 $(FMA_VECTORS): tests/fma_vectors.c $(MODEL_OBJ) $(MODEL_HDR)
 	$(CC) $(CFLAGS) tests/fma_vectors.c $(MODEL_OBJ) -lm -o $@
+
+CVT_VECTORS:=$(BUILD_DIR)/cvt_vectors
+
+# random integer conversion vectors for the RTL testbench (fcvt/hw/sim model-cvt)
+$(CVT_VECTORS): tests/cvt_vectors.c $(MODEL_OBJ) $(MODEL_HDR)
+	$(CC) $(CFLAGS) tests/cvt_vectors.c $(MODEL_OBJ) -lm -o $@
 
 MAC_VECTORS:=$(BUILD_DIR)/mac_vectors
 

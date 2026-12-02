@@ -47,7 +47,7 @@ overflow saturates to the largest finite number in every rounding mode.
   mode at the output.
 \item Accumulator width set by \sig{LGUARD\_W} and \sig{RGUARD\_W}.
 \item Subnormal operands and results.
-\item NaN and infinity handling, selected by \sig{SPECIAL\_CASES}.
+\item NaN and infinity handling.
 \end{itemize}
 
 \section{Parameters}
@@ -122,8 +122,8 @@ cycle & 2D{0} 2D{1} 2D{2} 2D{3} 2D{4} 2D{5} 2D{6} 2D{7} 2D{8} 2D{9} 2D{10} 2D{11
 \label{fig:timing_mac}
 \end{figure}
 
-Table~\ref{tab:fmac_special} lists the results for special operands when
-\sig{SPECIAL\_CASES} is 1. The conditions apply over all the products of a stream.
+Table~\ref{tab:fmac_special} lists the results for special operands.
+The conditions apply over all the products of a stream.
 An exact cancellation gives $+0$, or $-0$ when \sig{rnd\_mode} is 2.
 
 \begin{twotable}{\sig{fmac} Special Results}{tab:fmac_special}{Products in the stream}{Result}{9cm}

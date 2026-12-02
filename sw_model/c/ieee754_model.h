@@ -76,6 +76,13 @@ uint64_t ieee754_div(uint64_t a, uint64_t b, int data_w, int exp_w);
 uint64_t ieee754_fma(uint64_t a, uint64_t b, uint64_t c, int data_w, int exp_w);
 ieee754_u128 ieee754_fma_w(ieee754_u128 a, ieee754_u128 b, ieee754_u128 c, int data_w, int exp_w);
 
+// fcvt: an int_w-bit integer (two's complement, or unsigned with is_unsigned) to a float,
+// and a float to an integer, rounded in the current mode, as RISC-V fcvt: a float out of
+// the integer's range gives NV and saturates, to the largest integer for a NaN or above,
+// to the smallest below (0 unsigned). int_w <= 64. Returns 0 for an unsupported format.
+uint64_t ieee754_from_int(uint64_t a, int is_unsigned, int int_w, int data_w, int exp_w);
+uint64_t ieee754_to_int(uint64_t a, int is_unsigned, int int_w, int data_w, int exp_w);
+
 // Conversions from and to binary64, always rounding to nearest even.
 uint64_t ieee754_from_double(double value, int data_w, int exp_w);
 double ieee754_to_double(uint64_t bits, int data_w, int exp_w);

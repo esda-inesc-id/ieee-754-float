@@ -12,6 +12,7 @@ their latencies in clock cycles (Section~\ref{sec:protocol}).
 \sig{fdiv} & $\mathtt{MAN\_W}+6$ (30 for binary32) & Division (Chapter~\ref{ch:fdiv}). \\ \hline
 \sig{fmac} & 8, from the last product & Sum of a stream of products (Chapter~\ref{ch:fmac}). \\ \hline
 \sig{ffma} & 6 & Fused multiply-add, $a\cdot b+c$ (Chapter~\ref{ch:ffma}). \\ \hline
+\sig{fcvt} & 3 & Conversions between integers and floats (Chapter~\ref{ch:fcvt}). \\ \hline
 \sig{fpu} & 5 for addition, subtraction and multiplication; as \sig{fdiv} for division & Addition, subtraction, multiplication and division (Chapter~\ref{ch:fpu}). \\
 \end{threetable}
 
@@ -88,8 +89,7 @@ binary16, binary32 and binary64 formats (Section~\ref{sec:testfloat}).
 
 \begin{paramtable}{Common Parameters}{tab:common_params}
 DATA\_W & 32 & Word width in bits. \\ \hline
-EXP\_W & 8 & Exponent field width in bits. \\ \hline
-SPECIAL\_CASES & 1 & 1: handle NaN and infinity operands (and, in division, a zero divisor) as described in each unit's chapter. 0: remove this handling, so these operands go through the datapath as ordinary numbers and the result is not defined by this guide. \\
+EXP\_W & 8 & Exponent field width in bits. \\
 \end{paramtable}
 
 \begin{twotable}{Rounding Modes}{tab:rnd_mode}{\sig{rnd\_mode}}{Rounding}{2.6cm}
@@ -155,6 +155,7 @@ files needed to compile each unit, as in its \file{hw/hw.mk}.
 \sig{fdiv} & \file{fdiv/hw/src/fdiv.v}, \file{fdiv/hw/src/fdiv\_core.v}, and the same \file{lib/src} files \\ \hline
 \sig{fmac} & \file{fmac/hw/src/fmac.v}, \file{fmac/hw/src/fmac\_core.v}, and the \file{lib/src} files \\ \hline
 \sig{ffma} & \file{ffma/hw/src/ffma.v}, \file{ffma/hw/src/ffma\_core.v}, and the \file{lib/src} files \\ \hline
+\sig{fcvt} & \file{fcvt/hw/src/fcvt.v}, and the \file{lib/src} files \file{unpack.v} and \file{cls.v} \\ \hline
 \sig{fpu} & \file{fpu/hw/src/fpu.v}, \file{fadd/hw/src/fadd\_core.v}, \file{fmul/hw/src/fmul\_core.v}, \file{fdiv/hw/src/fdiv\_core.v}, and the same \file{lib/src} files as \sig{fadd} \\
 \end{twotable}
 

@@ -5,8 +5,7 @@ The directory \file{sw\_model} holds a software model of the units in C, with C+
 and Python interfaces, test programs and example applications. The model computes
 the result of each operation, with no timing. For the formats 16/5, 32/8 and 64/11
 (\sig{DATA\_W}/\sig{EXP\_W}) it is bit-accurate to the RTL, as far as the check of
-Section~\ref{sec:sw_check} covers. Other formats are accepted but not verified.
-\sig{SPECIAL\_CASES}~=~0 is not modelled. The commands are in
+Section~\ref{sec:sw_check} covers. Other formats are accepted but not verified. The commands are in
 Section~\ref{sec:make_sw}, and Table~\ref{tab:sw_files} lists the contents.
 
 \begin{twotable}{Software Model Contents}{tab:sw_files}{Path}{Content}{4.6cm}
@@ -22,7 +21,7 @@ Section~\ref{sec:make_sw}, and Table~\ref{tab:sw_files} lists the contents.
 \label{sec:sw_c}
 
 Operands and results are raw encodings in the low \sig{data\_w} bits of a
-\sig{uint64\_t}. There are no exception flags. Every NaN result has sign 0 and only the top fraction bit set.
+\sig{uint64\_t}. Each operation ORs the IEEE~754 exceptions it raises into a flag word, in RISC-V \sig{fflags} order, which \sig{ieee754\_get\_flags} returns and \sig{ieee754\_clear\_flags} clears. Every NaN result has sign 0 and only the top fraction bit set.
 Table~\ref{tab:sw_c} lists the functions. The accepted formats have
 $6 \le \mathtt{data\_w}-\mathtt{exp\_w} \le 53$, $2 \le \mathtt{exp\_w} \le 11$ and
 $\mathtt{data\_w} \le 64$.

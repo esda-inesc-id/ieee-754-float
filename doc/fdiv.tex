@@ -32,7 +32,7 @@ Figure~\ref{fig:fdiv} shows.
 \item One operation at a time.
 \item Subnormal operands and results.
 \item The five rounding modes of Table~\ref{tab:rnd_mode}.
-\item NaN, infinity and zero-divisor handling, selected by \sig{SPECIAL\_CASES}.
+\item NaN, infinity and zero-divisor handling.
 \end{itemize}
 
 \section{Parameters}
@@ -99,8 +99,8 @@ cycle & 2D{0} 2D{1} 6D{$\cdots$} 2D{29} 2D{30} 2D{31} \\
 \label{fig:timing_div}
 \end{figure}
 
-Table~\ref{tab:fdiv_special} lists the results for special operands when
-\sig{SPECIAL\_CASES} is 1. The sign of an infinite or zero result is the
+Table~\ref{tab:fdiv_special} lists the results for special operands.
+The sign of an infinite or zero result is the
 exclusive OR of the operand signs.
 
 \begin{twotable}{\sig{fdiv} Special Results}{tab:fdiv_special}{Operands}{Result}{7cm}

@@ -31,7 +31,7 @@ product underflows to zero, so normalizing one is enough. \sig{pack} normalizes 
 \item One new operation per clock cycle.
 \item Subnormal operands and results.
 \item The five rounding modes of Table~\ref{tab:rnd_mode}.
-\item NaN and infinity handling, selected by \sig{SPECIAL\_CASES}.
+\item NaN and infinity handling.
 \end{itemize}
 
 \section{Parameters}
@@ -77,8 +77,8 @@ fmul #(
 can change in the next cycle. A new operation can start in every clock cycle, and
 the results come out in order.
 
-Table~\ref{tab:fmul_special} lists the results for special operands when
-\sig{SPECIAL\_CASES} is 1. The sign of an infinite or zero result is the
+Table~\ref{tab:fmul_special} lists the results for special operands.
+The sign of an infinite or zero result is the
 exclusive OR of the operand signs.
 
 \begin{twotable}{\sig{fmul} Special Results}{tab:fmul_special}{Operands}{Result}{7cm}

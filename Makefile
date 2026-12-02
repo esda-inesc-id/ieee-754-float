@@ -75,6 +75,7 @@ test-regular:
 	for c in $(CORES); do $(MAKE_SUB) -C $$c/hw/sim testfloat CORE=$$c || status=1; done; \
 	if [ -n "$(filter fmac,$(CORES))" ]; then $(MAKE_SUB) -C fmac/hw/sim streams CORE=fmac || status=1; fi; \
 	if [ -n "$(filter ffma,$(CORES))" ]; then $(MAKE_SUB) -C ffma/hw/sim model-fma CORE=ffma || status=1; fi; \
+	if [ -n "$(filter fcvt,$(CORES))" ]; then $(MAKE_SUB) -C fcvt/hw/sim model-cvt CORE=fcvt || status=1; fi; \
 	if [ -n "$(filter fpu,$(CORES))" ]; then $(MAKE_SUB) -C fpu/hw/sim mix CORE=fpu || status=1; fi; \
 	if [ $$status -eq 0 ]; then echo "REGULAR PASSED"; else echo "REGULAR FAILED"; fi; \
 	exit $$status

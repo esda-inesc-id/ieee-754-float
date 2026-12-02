@@ -14,23 +14,38 @@ TF_GEN=$(TF_BUILD)/berkeley-testfloat-3/build/Linux-x86_64-GCC/testfloat_gen
 SOFTFLOAT_SHA=07ebd29db0cfb55723a79fbbffe99103ef38e305
 TESTFLOAT_SHA=a9c849f1b0eb0264b626d9686ffae167d996e3be
 
-$(TF_GEN):
+# SoftFloat specialized for RISC-V: the results of invalid conversions to integers
+# saturate as in RISC-V (x86's are 0x80000000), and the NaN results are canonical
+TF_SPECIALIZE=RISCV
+# names the build, so that a new version or specialization rebuilds it
+TF_STAMP=$(TF_BUILD)/stamp-$(SOFTFLOAT_SHA)-$(TESTFLOAT_SHA)-$(TF_SPECIALIZE)
+
+$(TF_GEN): $(TF_STAMP) ;
+
+$(TF_STAMP):
 	mkdir -p $(TF_BUILD)
 	[ -d $(TF_BUILD)/berkeley-softfloat-3 ] || git clone -q https://github.com/ucb-bar/berkeley-softfloat-3.git $(TF_BUILD)/berkeley-softfloat-3
 	[ -d $(TF_BUILD)/berkeley-testfloat-3 ] || git clone -q https://github.com/ucb-bar/berkeley-testfloat-3.git $(TF_BUILD)/berkeley-testfloat-3
 	cd $(TF_BUILD)/berkeley-softfloat-3 && git checkout -q $(SOFTFLOAT_SHA)
 	cd $(TF_BUILD)/berkeley-testfloat-3 && git checkout -q $(TESTFLOAT_SHA)
-	$(MAKE) -C $(TF_BUILD)/berkeley-softfloat-3/build/Linux-x86_64-GCC
-	$(MAKE) -C $(TF_BUILD)/berkeley-testfloat-3/build/Linux-x86_64-GCC testfloat_gen
+	$(MAKE) -C $(TF_BUILD)/berkeley-softfloat-3/build/Linux-x86_64-GCC clean
+	$(MAKE) -C $(TF_BUILD)/berkeley-testfloat-3/build/Linux-x86_64-GCC clean
+	$(MAKE) -C $(TF_BUILD)/berkeley-softfloat-3/build/Linux-x86_64-GCC SPECIALIZE_TYPE=$(TF_SPECIALIZE)
+	$(MAKE) -C $(TF_BUILD)/berkeley-testfloat-3/build/Linux-x86_64-GCC SPECIALIZE_TYPE=$(TF_SPECIALIZE) testfloat_gen
+	touch $@
 
 # builds TestFloat only (the model check uses testfloat_gen)
 testfloat-build: $(TF_GEN)
 
+# the formats of TF_FMTS that the unit supports (TF_FMTS_OK in its hw.mk, or every one)
+TF_RUN_FMTS=$(if $(TF_FMTS_OK),$(filter $(TF_FMTS_OK),$(TF_FMTS)),$(TF_FMTS))
+
 testfloat: $(TF_GEN)
-	@status=0; for fmt in $(TF_FMTS); do for op in $(TF_OPS); do for m in $(TF_MODES); do \
+	@status=0; for fmt in $(TF_RUN_FMTS); do for op in $(TF_OPS); do for m in $(TF_MODES); do \
 	  case $$m in rne) r=0 g=-rnear_even;; rtz) r=1 g=-rminMag;; rdn) r=2 g=-rmin;; \
 	    rup) r=3 g=-rmax;; rmm) r=4 g=-rnear_maxMag;; *) echo "unknown mode $$m"; exit 1;; esac; \
-	  $(TF_GEN) -level $(TF_LEVEL) $$g $${fmt}_$$op 2>/dev/null $(if $(TF_N),| head -n $(TF_N)) > vectors.tv; \
+	  case $$op in *_to) fn=$${op}_$$fmt;; to_*) fn=$${fmt}_$$op;; *) fn=$${fmt}_$$op;; esac; \
+	  $(TF_GEN) -level $(TF_LEVEL) -exact $$g $$fn 2>/dev/null $(if $(TF_N),| head -n $(TF_N)) > vectors.tv; \
 	  $(MAKE) --no-print-directory clean; \
 	  $(MAKE) --no-print-directory run TESTFLOAT=1 TF_FLAGS=1 TF_OP=$$op TF_RND=$$r TF_FMT=$$fmt > testfloat_$${fmt}_$${op}_$$m.rpt 2>&1; \
 	  [ -f fails.tv ] && mv fails.tv fails_$${fmt}_$${op}_$$m.tv; \

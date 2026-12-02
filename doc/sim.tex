@@ -25,6 +25,7 @@ waveforms to \file{<unit>.vcd}. Table~\ref{tab:tbs} lists what each one applies.
 \sig{fdiv\_tb} & Directed divisions. It prints nothing; inspect the waveforms. \\ \hline
 \sig{fmac\_tb} & Streams of products: small integers, a simple sum, $\cos(i)$, $\sum 1/i$, $\sum 1/i^2$, a Taylor series of $e^{-2\pi}$, normally distributed values, random values, equally spaced values, heavy cancellation, and one large value with many small ones. It prints each result next to a double-precision reference, with the relative and absolute errors. \\ \hline
 \sig{ffma\_tb} & Four fused multiply-adds, one per clock cycle. It prints the results. \\ \hline
+\sig{fcvt\_tb} & Four conversions, one per clock cycle. It prints the results and flags. \\ \hline
 \sig{fpu\_tb} & Directed additions (\sig{funct} 0), multiplications (2) and divisions (3). It prints nothing; inspect the waveforms. \\
 \end{twotable}
 
@@ -45,8 +46,10 @@ time fails. The stream and
 mixed-operation tests use mode 0.
 
 The testbench applies one vector at a time and waits for \sig{valid\_o}, for at most
-1,000 clock cycles. It compares the result bits, and for \sig{ffma}, the unit with
-exception flags, also the flags. Any NaN result matches any expected NaN.
+1,000 clock cycles. It compares the result bits, and for \sig{ffma} and \sig{fcvt},
+the units with exception flags, also the flags. Any NaN result matches any expected
+NaN, but no NaN matches an integer result. TestFloat's SoftFloat is specialized for
+RISC-V: its out-of-range conversions to integers saturate as RISC-V's do.
 
 \sig{make -C ffma/hw/sim model-fma}, part of the regular run, also checks \sig{ffma}
 against the C model, flags included: 200,000 random $a \cdot b + c$ in each format and
@@ -64,6 +67,7 @@ the expected result is $a \cdot b + c$, and the three operands at once to \sig{f
 \sig{fdiv} & \sig{f32\_div} \\ \hline
 \sig{fmac} & \sig{f32\_mul}, \sig{f32\_mulAdd} \\ \hline
 \sig{ffma} & \sig{f32\_mulAdd} \\ \hline
+\sig{fcvt} & \sig{i32\_to\_f32}, \sig{ui32\_to\_f32}, \sig{f32\_to\_i32}, \sig{f32\_to\_ui32}, level 2 \\ \hline
 \sig{fpu} & \sig{f32\_add}, \sig{f32\_sub}, \sig{f32\_mul}, \sig{f32\_div} \\
 \end{twotable}
 

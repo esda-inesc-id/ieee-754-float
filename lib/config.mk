@@ -1,4 +1,4 @@
-CORE_LIST=fadd fmul fdiv fmac ffma fpu
+CORE_LIST=fadd fmul fdiv fmac ffma fcvt fpu
 CORE?=fpu
 ifeq ($(filter $(CORE),$(CORE_LIST)),)
 $(error CORE must be one of: $(CORE_LIST))
@@ -46,6 +46,7 @@ FMUL_DIR=$(FPU_DIR)/fmul
 FDIV_DIR=$(FPU_DIR)/fdiv
 FMAC_DIR=$(FPU_DIR)/fmac
 FFMA_DIR=$(FPU_DIR)/ffma
+FCVT_DIR=$(FPU_DIR)/fcvt
 FPU_UNIT_DIR=$(FPU_DIR)/fpu
 
 # INCLUDES AND HEADERS

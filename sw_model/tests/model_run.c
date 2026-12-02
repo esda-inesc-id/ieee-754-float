@@ -1,7 +1,9 @@
 // Command-line driver of the C model, reading vectors from stdin.
 //
-// model_run tf <add|sub|mul|div|mulAdd> <data_w> <exp_w> [rnd]   compares with TestFloat
-//                                                     vectors; mulAdd runs ieee754_fma
+// model_run tf <add|sub|mul|div|mulAdd|i32_to|ui32_to|to_i32|to_ui32> <data_w> <exp_w> [rnd]
+//                                                     compares with TestFloat vectors;
+//                                                     mulAdd runs ieee754_fma, the others
+//                                                     the conversions with 32-bit integers
 // model_run mix <data_w> <exp_w> [rnd]                "funct a b ..." lines, one result per line
 // model_run mac <data_w> <exp_w> <lguard> <rguard> <step> [rnd]
 //                                                     product streams, one result per stream;
@@ -50,7 +52,13 @@ static binary_op find_op(const char *name) {
 static int run_testfloat(const char *name, int data_w, int exp_w) {
   binary_op op = find_op(name);
   int mul_add = !strcmp(name, "mulAdd");
-  if (!op && !mul_add) return 2;
+  // conversions: 0 i32_to, 1 ui32_to, 2 to_i32, 3 to_ui32 (fcvt's funct)
+  static const char *cvts[4] = {"i32_to", "ui32_to", "to_i32", "to_ui32"};
+  int cvt = -1;
+  for (int i = 0; i < 4; i++)
+    if (!strcmp(name, cvts[i])) cvt = i;
+  if (!op && !mul_add && cvt < 0) return 2;
+  int fields = mul_add ? 5 : cvt >= 0 ? 3 : 4;
 
   char line[256];
   uint64_t vectors = 0, mismatches = 0;
@@ -58,18 +66,23 @@ static int run_testfloat(const char *name, int data_w, int exp_w) {
     uint64_t v[5];
     int n = sscanf(line, "%" SCNx64 " %" SCNx64 " %" SCNx64 " %" SCNx64 " %" SCNx64, &v[0], &v[1],
                    &v[2], &v[3], &v[4]);
-    if (n != (mul_add ? 5 : 4)) return 2;
+    if (n != fields) return 2;
     uint64_t expected = v[n - 2], expected_flags = v[n - 1];
     uint64_t res;
     ieee754_clear_flags();
     if (mul_add) {
       res = ieee754_fma(v[0], v[1], v[2], data_w, exp_w);
+    } else if (cvt >= 0) {
+      res = cvt < 2 ? ieee754_from_int(v[0], cvt & 1, 32, data_w, exp_w)
+                    : ieee754_to_int(v[0], cvt & 1, 32, data_w, exp_w);
     } else {
       res = op(v[0], v[1], data_w, exp_w);
     }
     vectors++;
     unsigned flags = ieee754_get_flags();
-    if ((res != expected && !(is_nan(res, data_w, exp_w) && is_nan(expected, data_w, exp_w))) ||
+    // an integer result has no NaN
+    int nan_match = cvt < 2 && is_nan(res, data_w, exp_w) && is_nan(expected, data_w, exp_w);
+    if ((res != expected && !nan_match) ||
         flags != expected_flags) {
       if (mismatches < 10) {
         fprintf(stderr, "%s rnd %d %s: expected %" PRIx64 " flags %02" PRIx64 ", model %" PRIx64

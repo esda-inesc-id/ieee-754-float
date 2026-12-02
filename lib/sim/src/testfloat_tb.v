@@ -5,8 +5,10 @@
 // equal the vector's (TestFloat's order); without, only the result is compared. Failing
 // vectors are written to fails.tv, with the unit's result (and flags) last.
 
-// The run configuration (TF_DUT, TF_DATA_W, TF_EXP_W, TF_RND, TF_FPU, TF_FUNCT, TF_3OP,
-// TF_FMA, TF_RESTART) comes from sim_config.vh, written by the make flow. With TF_3OP a
+// The run configuration (TF_DUT, TF_DATA_W, TF_EXP_W, TF_RND, TF_FUNCT, TF_1OP, TF_3OP,
+// TF_FMA, TF_INT_RES, TF_FLAGS, TF_RESTART) comes from sim_config.vh, written by the make
+// flow. TF_FUNCT drives the unit's funct (fpu, fcvt); TF_1OP is a one-operand operation (a
+// conversion), and TF_INT_RES an integer result, which no NaN matches. With TF_3OP a
 // unit computes a*b + c as the stream a*b, c*1.0 (fmac), or with TF_FMA in one
 // operation (ffma)
 `include "sim_config.vh"
@@ -29,6 +31,11 @@ module testfloat_tb;
    localparam [2:0] RND = `TF_RND;
    reg        dummy = 0;
    wire [2:0] rnd_mode = (valid_i & ~dummy) ? RND : ~RND;
+`ifdef TF_FUNCT
+   // the operation, likewise, so a unit that samples funct at the wrong time fails
+   localparam [1:0] FUNCT = `TF_FUNCT;
+   wire [1:0] funct = valid_i ? FUNCT : ~FUNCT;
+`endif
    wire        valid_o;
    reg  [DATA_W-1:0] op_a = 0;
    reg  [DATA_W-1:0] op_b = 0;
@@ -45,11 +52,13 @@ module testfloat_tb;
       .valid_i(valid_i),
       .valid_o(valid_o),
       .rnd_mode(rnd_mode),
-`ifdef TF_FPU
-      .funct  (2'd`TF_FUNCT),
+`ifdef TF_FUNCT
+      .funct  (funct),
 `endif
       .op_a   (op_a),
+`ifndef TF_1OP
       .op_b   (op_b),
+`endif
 `ifdef TF_FMA
       .op_c   (op_c),
 `endif
@@ -77,6 +86,8 @@ module testfloat_tb;
       begin
 `ifdef TF_3OP
          n_read = $fscanf(vec_fd, "%h %h %h %h %h\n", vec_a, vec_b, vec_c, expected, flags) - 1;
+`elsif TF_1OP
+         n_read = $fscanf(vec_fd, "%h %h %h\n", vec_a, expected, flags) + 1;
 `else
          n_read = $fscanf(vec_fd, "%h %h %h %h\n", vec_a, vec_b, expected, flags);
 `endif
@@ -137,7 +148,11 @@ module testfloat_tb;
          end
 
          vectors = vectors + 1;
+`ifdef TF_INT_RES
+         if (res !== expected
+`else
          if (!(res === expected || (is_nan(res) === 1'b1 && is_nan(expected)))
+`endif
 `ifdef TF_FLAGS
              || res_flags !== flags[4:0]
 `endif

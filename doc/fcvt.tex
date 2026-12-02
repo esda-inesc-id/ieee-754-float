@@ -1,0 +1,114 @@
+\chapter{Integer Conversions (fcvt)}
+\label{ch:fcvt}
+
+\section{Introduction}
+
+\sig{fcvt} converts between \sig{INT\_W}-bit integers and the floating-point format,
+as the RISC-V F and D instructions \sig{fcvt.s.w}, \sig{fcvt.s.wu}, \sig{fcvt.w.s}
+and \sig{fcvt.wu.s} do. It works in three pipeline stages. The first takes the
+magnitude of an integer and counts its leading zeros, or unpacks a float; the second
+normalizes the integer, or aligns the float's significand to the integer's bits; the
+third rounds, in either direction with one rounding decision, saturates an
+out-of-range result and registers it with its exception flags, as
+Figure~\ref{fig:fcvt} shows.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=7mm]
+  \node[ugblock] (u) {magnitude, leading zeros\\or \sig{unpack}};
+  \node[ugblock,right=of u] (a) {normalize\\or align};
+  \node[ugblock,right=of a] (p) {round, saturate};
+  \draw[ugarrow] ($(u.west)-(9mm,0)$) node[above right,font=\footnotesize\ttfamily,xshift=-1mm] {op} -- (u);
+  \draw[ugarrow] (u) -- (a); \draw[ugarrow] (a) -- (p);
+  \draw[ugarrow] (p) -- ($(p.east)+(9mm,0)$) node[above left,font=\footnotesize\ttfamily,xshift=1mm] {res};
+\end{tikzpicture}
+\caption{\sig{fcvt} Block Diagram}
+\label{fig:fcvt}
+\end{figure}
+
+\section{Features}
+
+\begin{itemize}
+\item Signed and unsigned integers to floats, and floats to signed and unsigned
+  integers, with a latency of 3 clock cycles.
+\item One new conversion per clock cycle.
+\item Subnormal operands.
+\item The five rounding modes of Table~\ref{tab:rnd_mode}, in both directions.
+\item Out-of-range results saturate as in RISC-V.
+\item The IEEE~754 exception flags, in RISC-V \sig{fflags} order.
+\end{itemize}
+
+\section{Parameters}
+
+\sig{fcvt} has the parameters of Table~\ref{tab:common_params} and those of
+Table~\ref{tab:fcvt_params}. \sig{INT\_W} must not exceed the format's bias,
+$2^{\mathtt{EXP\_W}-1}-1$, so that every integer is in the float's range: 32-bit
+integers convert to and from binary32 and binary64, not binary16. A larger
+\sig{INT\_W} stops the elaboration.
+
+\begin{paramtable}{\sig{fcvt} Parameters}{tab:fcvt_params}
+INT\_W & 32 & Integer width in bits. \\ \hline
+W & $\max(\mathtt{DATA\_W},\mathtt{INT\_W})$ & Width of \sig{op\_a} and \sig{res}; a float or an integer occupies the low bits, and the others are 0. \\
+\end{paramtable}
+
+\section{Interface Signals}
+
+\sig{fcvt} has the signals of Table~\ref{tab:common_sigs} without \sig{op\_b}, with
+\sig{op\_a} and \sig{res} \sig{W} bits wide, and those of Table~\ref{tab:fcvt_sigs}.
+
+\begin{threetable}{\sig{fcvt} Signals}{tab:fcvt_sigs}{Name}{Direction}{Description}{1.6cm}{2cm}
+funct[1:0] & Input & Sampled with \sig{valid\_i}. Bit 1: 0 converts the integer \sig{op\_a} to a float, 1 the float \sig{op\_a} to an integer. Bit 0: 1 takes the integer as unsigned. \\ \hline
+flags[4:0] & Output & With \sig{res}, the IEEE~754 exceptions \{NV, DZ, OF, UF, NX\}, in the order of the RISC-V \sig{fflags} register: NV for an out-of-range conversion to an integer, NX for an inexact result; DZ, OF and UF are always 0. \\
+\end{threetable}
+
+\Needspace*{23\baselineskip}
+\section{Instantiation}
+
+The example below instantiates \sig{fcvt} for binary32 and 32-bit integers. Compile
+it with the files of Table~\ref{tab:files}.
+
+\begin{vcode}
+fcvt #(
+   .DATA_W(32),
+   .EXP_W (8),
+   .INT_W (32)
+) fcvt0 (
+   .clk     (clk),
+   .rst     (rst),
+   .valid_i (valid_i),
+   .valid_o (valid_o),
+   .rnd_mode(rnd_mode),
+   .funct   (funct),
+   .op_a    (op_a),
+   .res     (res),
+   .flags   (flags)
+);
+\end{vcode}
+
+\section{Operation}
+
+\sig{fcvt} follows the protocol of Section~\ref{sec:protocol}, with a latency of 3
+clock cycles. A new conversion can start in every clock cycle, and the results come
+out in order.
+
+A conversion to a float is exact or rounded in \sig{rnd\_mode}; the integer 0 gives
+$+0$. A conversion to an integer rounds the float to an integer in \sig{rnd\_mode},
+and then checks the range. Table~\ref{tab:fcvt_sat} lists the results out of range,
+which raise NV and not NX, as in RISC-V. A negative float that rounds to 0 converts
+to the unsigned 0, with NX if it is not $-0$.
+
+\begin{threetable}{\sig{fcvt} Out-of-Range Results}{tab:fcvt_sat}{Float}{Signed}{Unsigned}{4cm}{3.2cm}
+NaN, $+\infty$, or rounded above the largest integer & $2^{\mathtt{INT\_W}-1}-1$ & $2^{\mathtt{INT\_W}}-1$ \\ \hline
+$-\infty$, or rounded below the smallest integer & $-2^{\mathtt{INT\_W}-1}$ & 0 \\
+\end{threetable}
+
+\section{Accuracy}
+
+\sig{fcvt} passes the TestFloat level 2 vectors of \sig{i32\_to\_f32},
+\sig{ui32\_to\_f32}, \sig{f32\_to\_i32} and \sig{f32\_to\_ui32}, and of their
+binary64 counterparts, results and flags, in all five rounding modes
+(Section~\ref{sec:testfloat}). TestFloat's SoftFloat is specialized for RISC-V, so
+its out-of-range results are RISC-V's. \sig{make -C fcvt/hw/sim model-cvt}, part of
+the regular run, also checks every conversion against the C model, flags included,
+on 200,000 random vectors per format and mode, concentrated around the integers'
+range.

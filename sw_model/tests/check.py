@@ -24,6 +24,8 @@ FORMATS = [(32, 8), (16, 5), (64, 11)]
 # fmac only, small formats with the one-cycle loop (fmac_core1): FP4 E2M1, FP8 E4M3 and E5M2
 MAC_FORMATS = [(4, 2), (8, 4), (8, 5)]
 OPS = ["add", "sub", "mul", "div"]
+# fcvt, with 32-bit integers (binary32 and binary64)
+CVT_OPS = ["i32_to", "ui32_to", "to_i32", "to_ui32"]
 OP_WEIGHTS = [30, 30, 35, 5]
 # fmac configurations (LGUARD_W, RGUARD_W, STEP); STEP 51 normalizes fully in binary32
 GUARDS_32 = [(0, 0, 1), (4, 0, 1), (0, 4, 1), (3, 5, 1), (8, 8, 1), (0, 0, 8), (0, 0, 51)]
@@ -106,12 +108,15 @@ def report(name, expected, actual, labels=None):
 
 
 def check_testfloat(root, tool):
-    """Model against TestFloat level 1, in every format, operation and mode; mulAdd runs
-    fmac on a*b + c*1.0."""
+    """Model against TestFloat, results and flags, in every format, operation and mode:
+    level 1, and level 2 for the integer conversions (fcvt), which level 1 tests with a
+    few hundred vectors; mulAdd runs fmac on a*b + c*1.0."""
     gen = os.path.join(root, TF_GEN)
 
     def run(data_w, exp_w, op, rnd, option):
-        source = subprocess.Popen([gen, "-level", "1", option, f"f{data_w}_{op}"],
+        name = f"{op}_f{data_w}" if op.endswith("_to") else f"f{data_w}_{op}"
+        level = "2" if op in CVT_OPS else "1"
+        source = subprocess.Popen([gen, "-level", level, "-exact", option, name],
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         result = subprocess.run([tool, "tf", op, str(data_w), str(exp_w), str(rnd)],
                                 stdin=source.stdout, capture_output=True, text=True)
@@ -120,7 +125,8 @@ def check_testfloat(root, tool):
         return result
 
     jobs = [(data_w, exp_w, op, rnd, option) for data_w, exp_w in FORMATS
-            for op in OPS + ["mulAdd"] for rnd, _, option in MODES]
+            for op in OPS + ["mulAdd"] + (CVT_OPS if data_w > 16 else [])
+            for rnd, _, option in MODES]
     failed = 0
     with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
         for result in pool.map(lambda job: run(*job), jobs):

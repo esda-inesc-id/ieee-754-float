@@ -30,7 +30,7 @@ and forms the result, as Figure~\ref{fig:fadd} shows.
 \item One new operation per clock cycle.
 \item Subnormal operands and results.
 \item The five rounding modes of Table~\ref{tab:rnd_mode}.
-\item NaN and infinity handling, selected by \sig{SPECIAL\_CASES}.
+\item NaN and infinity handling.
 \end{itemize}
 
 \section{Parameters}
@@ -70,8 +70,8 @@ fadd #(
 can change in the next cycle. A new operation can start in every clock cycle, and
 the results come out in order.
 
-Table~\ref{tab:fadd_special} lists the results for special operands when
-\sig{SPECIAL\_CASES} is 1. The sum of two zeros of the same sign keeps that sign.
+Table~\ref{tab:fadd_special} lists the results for special operands.
+The sum of two zeros of the same sign keeps that sign.
 An exact cancellation gives $+0$.
 
 \begin{twotable}{\sig{fadd} Special Results}{tab:fadd_special}{Operands}{Result}{7cm}

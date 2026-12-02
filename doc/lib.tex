@@ -9,8 +9,8 @@ module. A user does not instantiate them directly when using a unit, but must
 compile them with it (Section~\ref{sec:files}).
 
 \begin{threetable}{Shared Modules and the Units That Use Them}{tab:lib_use}{Module}{Clocked}{Used by}{2.4cm}{1.8cm}
-\sig{unpack} & No & \sig{fadd}, \sig{fmul}, \sig{fdiv}, \sig{fmac}, \sig{ffma}, \sig{fpu} \\ \hline
-\sig{cls} & No & \sig{norm}, and the \sig{fdiv\_core}, \sig{fmac\_core} and \sig{ffma\_core} datapaths \\ \hline
+\sig{unpack} & No & \sig{fadd}, \sig{fmul}, \sig{fdiv}, \sig{fmac}, \sig{ffma}, \sig{fcvt}, \sig{fpu} \\ \hline
+\sig{cls} & No & \sig{norm}, \sig{fcvt}, and the \sig{fdiv\_core}, \sig{fmac\_core} and \sig{ffma\_core} datapaths \\ \hline
 \sig{norm} & Yes & \sig{pack} with \sig{NORM}=1 (\sig{fadd}, \sig{fmul}, \sig{fdiv}, \sig{fpu}); \sig{fmac} and \sig{ffma} normalize inside their cores \\ \hline
 \sig{round} & No & \sig{pack} \\ \hline
 \sig{pack} & Yes & \sig{fadd}, \sig{fmul}, \sig{fdiv}, \sig{fmac}, \sig{ffma}, \sig{fpu} \\
