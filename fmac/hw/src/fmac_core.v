@@ -8,7 +8,11 @@ module fmac_core #(
    parameter RGUARD_W      = 0,
    // largest left normalization shift of the accumulator per accumulation: 1, or up to
    // LGUARD_W + 2 * MAN_W + RGUARD_W + 3 for full normalization (architecture studies)
-   parameter STEP          = 1
+   parameter STEP          = 1,
+   // 1: IEEE 754 with subnormals. 0: the operands are normalized or zero, and results below
+   // the normal range are flushed to zero (posit, whose results never are; IEEE 754 with
+   // flush to zero): no operand normalization and no right shift of the result
+   parameter SUBNORMALS    = 1
 ) (
    input clk,
    input rst,
@@ -43,29 +47,8 @@ module fmac_core #(
 
    localparam BIAS = 2 ** (EXP_W - 1) - 1;
 
-   // Normalize the significands, so that subnormal products keep full precision
-   localparam LZ_W = $clog2(MAN_W + 1);
    // exponent of an empty accumulator or zero product: below any real product
    localparam [EXP_W+1:0] EXP_ZERO = -(2 ** EXP_W + 2 * MAN_W);
-
-   wire [LZ_W-1:0] A_lz;
-   cls #(
-      .DATA_W(MAN_W)
-   ) cls_a (
-      .data_in (op_a_man),
-      .data_out(A_lz)
-   );
-
-   wire [LZ_W-1:0] B_lz;
-   cls #(
-      .DATA_W(MAN_W)
-   ) cls_b (
-      .data_in (op_b_man),
-      .data_out(B_lz)
-   );
-
-   reg [ LZ_W-1:0] A_lz_reg;
-   reg [ LZ_W-1:0] B_lz_reg;
 
    // pipeline stage 1
    reg             A_sign_reg;
@@ -76,12 +59,49 @@ module fmac_core #(
    reg [EXP_W-1:0] B_Exponent_reg;
    reg [MAN_W-1:0] B_Mantissa_reg;
 
+   // the significands, normalized with subnormals so that subnormal products keep full
+   // precision, and the exponent of their product
+   wire [MAN_W-1:0] A_man_n, B_man_n;
+   wire [EXP_W+1:0] mul_exp_n;
+   generate
+      if (SUBNORMALS) begin : gen_sub_in
+         localparam LZ_W = $clog2(MAN_W + 1);
+         wire [LZ_W-1:0] A_lz, B_lz;
+         cls #(
+            .DATA_W(MAN_W)
+         ) cls_a (
+            .data_in (op_a_man),
+            .data_out(A_lz)
+         );
+         cls #(
+            .DATA_W(MAN_W)
+         ) cls_b (
+            .data_in (op_b_man),
+            .data_out(B_lz)
+         );
+         reg [LZ_W-1:0] A_lz_reg, B_lz_reg;
+         always @(posedge clk, posedge rst) begin
+            if (rst) begin
+               A_lz_reg <= {LZ_W{1'b0}};
+               B_lz_reg <= {LZ_W{1'b0}};
+            end else begin
+               A_lz_reg <= A_lz;
+               B_lz_reg <= B_lz;
+            end
+         end
+         assign A_man_n = op_a_man << A_lz;
+         assign B_man_n = op_b_man << B_lz;
+         assign mul_exp_n = {2'd0, A_Exponent_reg} + {2'd0, B_Exponent_reg} - BIAS - A_lz_reg - B_lz_reg;
+      end else begin : gen_norm_in
+         assign A_man_n = op_a_man;
+         assign B_man_n = op_b_man;
+         assign mul_exp_n = {2'd0, A_Exponent_reg} + {2'd0, B_Exponent_reg} - BIAS;
+      end
+   endgenerate
+
    reg             valid_d1;
    always @(posedge clk, posedge rst) begin
       if (rst) begin
-         A_lz_reg       <= {LZ_W{1'b0}};
-         B_lz_reg       <= {LZ_W{1'b0}};
-
          A_sign_reg     <= 1'b0;
          A_Exponent_reg <= {EXP_W{1'b0}};
          A_Mantissa_reg <= {MAN_W{1'b0}};
@@ -92,16 +112,13 @@ module fmac_core #(
 
          valid_d1       <= 1'b0;
       end else begin
-         A_lz_reg       <= A_lz;
-         B_lz_reg       <= B_lz;
-
          A_sign_reg     <= op_a_sign;
          A_Exponent_reg <= op_a_exp;
-         A_Mantissa_reg <= op_a_man << A_lz;
+         A_Mantissa_reg <= A_man_n;
 
          B_sign_reg     <= op_b_sign;
          B_Exponent_reg <= op_b_exp;
-         B_Mantissa_reg <= op_b_man << B_lz;
+         B_Mantissa_reg <= B_man_n;
 
          valid_d1       <= valid_i;
       end
@@ -111,8 +128,7 @@ module fmac_core #(
    wire mul_sign = A_sign_reg ^ B_sign_reg;
    wire mul_zero = ~(|A_Mantissa_reg & |B_Mantissa_reg);
    // a zero product must not take part in the alignment
-   wire [EXP_W+1:0] mul_exp = mul_zero ? EXP_ZERO :
-      {2'd0, A_Exponent_reg} + {2'd0, B_Exponent_reg} - BIAS - A_lz_reg - B_lz_reg;
+   wire [EXP_W+1:0] mul_exp = mul_zero ? EXP_ZERO : mul_exp_n;
    wire [2*MAN_W-1:0] mul_man = A_Mantissa_reg * B_Mantissa_reg;
 
    // pipeline stage 2
@@ -351,29 +367,47 @@ module fmac_core #(
    );
 
    wire [EXP_W+1:0] exp_diff = EXP_MIN[EXP_W+1:0] + 1'b1 - acc_exp_reg + lsc;
-   wire [EXP_W+1:0] exp_diff2 = EXP_MIN[EXP_W+1:0] - acc_exp_reg;
-   wire [EXP_W+1:0] exp_diff2_1 = acc_exp_reg - EXP_MIN[EXP_W+1:0] - 1'b1;
 
-   // the left shift less 1
-   wire [EXP_W+1:0] lshift = exp_diff[EXP_W+1] ? lsc : exp_diff2_1;
+   wire [EXP_W:0] exp_adjust;
+   wire [MAN_W+EXTRA-1:0] man_adjust;
+   generate
+      if (SUBNORMALS) begin : gen_sub_out
+         wire [EXP_W+1:0] exp_diff2 = EXP_MIN[EXP_W+1:0] - acc_exp_reg;
+         wire [EXP_W+1:0] exp_diff2_1 = acc_exp_reg - EXP_MIN[EXP_W+1:0] - 1'b1;
 
-   localparam RSH_W = $clog2(RSHIFT_LIM + 1);
-   wire [RSH_W-1:0] rshift = (exp_diff2 > RSHIFT_LIM) ? RSHIFT_LIM[RSH_W-1:0] :
-      exp_diff2[RSH_W-1:0];
-   wire [ACC_W+EXTRA+RSHIFT_LIM:0] man_rsht = $signed({acc_man_reg, {RSHIFT_LIM{1'b0}}}) >>> rshift;
+         // the left shift less 1
+         wire [EXP_W+1:0] lshift = exp_diff[EXP_W+1] ? lsc : exp_diff2_1;
 
-   // never negative and below 2**(EXP_W+1), so computed in EXP_W+1 bits
-   wire [EXP_W:0] exp_norm = acc_exp_reg[EXP_W:0] - lshift[EXP_W:0] + (OFFSET - 2);
-   wire [ACC_W+EXTRA:0] man_rsht_st = {
-      man_rsht[ACC_W+EXTRA+RSHIFT_LIM:RSHIFT_LIM+1], |man_rsht[RSHIFT_LIM:0]
-   };
-   wire [ACC_W+EXTRA:0] man_norm = exp_diff2[EXP_W+1] ?
-      {acc_man_reg[ACC_W+EXTRA-1:0], 1'b0} << lshift : man_rsht_st;
+         localparam RSH_W = $clog2(RSHIFT_LIM + 1);
+         wire [RSH_W-1:0] rshift = (exp_diff2 > RSHIFT_LIM) ? RSHIFT_LIM[RSH_W-1:0] :
+            exp_diff2[RSH_W-1:0];
+         wire [ACC_W+EXTRA+RSHIFT_LIM:0] man_rsht = $signed({acc_man_reg, {RSHIFT_LIM{1'b0}}}) >>> rshift;
 
-   wire [EXP_W:0] exp_adjust = exp_norm;
-   wire [MAN_W+EXTRA-1:0] man_adjust = {
-      man_norm[ACC_W+EXTRA-:MAN_W+EXTRA-1], |man_norm[ACC_W+EXTRA-(MAN_W+EXTRA-1):0]
-   };
+         // never negative and below 2**(EXP_W+1), so computed in EXP_W+1 bits
+         wire [EXP_W:0] exp_norm = acc_exp_reg[EXP_W:0] - lshift[EXP_W:0] + (OFFSET - 2);
+         wire [ACC_W+EXTRA:0] man_rsht_st = {
+            man_rsht[ACC_W+EXTRA+RSHIFT_LIM:RSHIFT_LIM+1], |man_rsht[RSHIFT_LIM:0]
+         };
+         wire [ACC_W+EXTRA:0] man_norm = exp_diff2[EXP_W+1] ?
+            {acc_man_reg[ACC_W+EXTRA-1:0], 1'b0} << lshift : man_rsht_st;
+
+         assign exp_adjust = exp_norm;
+         assign man_adjust = {
+            man_norm[ACC_W+EXTRA-:MAN_W+EXTRA-1], |man_norm[ACC_W+EXTRA-(MAN_W+EXTRA-1):0]
+         };
+      end else begin : gen_flush_out
+         // full normalization; below the normal range (exp_diff > 0) the result is zero
+         wire tiny = ~exp_diff[EXP_W+1] & (|exp_diff);
+         wire [EXP_W:0] exp_norm = acc_exp_reg[EXP_W:0] - lsc + (OFFSET - 2);
+         // the normalized accumulator without its sign bit
+         wire [ACC_W+EXTRA-1:0] man_norm = acc_man_reg[ACC_W+EXTRA-1:0] << lsc;
+
+         assign exp_adjust = tiny ? {(EXP_W + 1) {1'b0}} : exp_norm;
+         assign man_adjust = tiny ? {(MAN_W + EXTRA) {1'b0}} : {
+            man_norm[ACC_W+EXTRA-1-:MAN_W+EXTRA-1], |man_norm[ACC_W+EXTRA-1-(MAN_W+EXTRA-1):0]
+         };
+      end
+   endgenerate
 
    // pipeline stage 5
    reg valid_d5, valid_d6;

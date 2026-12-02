@@ -9,7 +9,10 @@ module fmac_core1 #(
    parameter MAN_W         = 2,
    parameter SPECIAL_CASES = 1,
    parameter LGUARD_W      = 0,
-   parameter RGUARD_W      = 0
+   parameter RGUARD_W      = 0,
+   // 1: IEEE 754 with subnormals. 0: the operands are normalized or zero, and results below
+   // the normal range are flushed to zero (as in fmac_core)
+   parameter SUBNORMALS    = 1
 ) (
    input clk,
    input rst,
@@ -42,7 +45,6 @@ module fmac_core1 #(
 
    localparam EXTRA = 3;
    localparam BIAS = 2 ** (EXP_W - 1) - 1;
-   localparam LZ_W = $clog2(MAN_W + 1);
    // exponent of an empty accumulator or zero product: below any real product
    localparam ACC_W = LGUARD_W + 1 + 2 * MAN_W + RGUARD_W;
    // Accumulator exponent: signed, two bits wider than the format's, and wider still for
@@ -57,28 +59,40 @@ module fmac_core1 #(
    reg  [ACC_W+EXTRA:0] acc_man_reg;
 
    // Exact product of the normalized significands, in two's complement
-   wire [   LZ_W-1:0] a_lz;
-   cls #(
-      .DATA_W(MAN_W)
-   ) cls_a (
-      .data_in (op_a_man),
-      .data_out(a_lz)
-   );
-   wire [LZ_W-1:0] b_lz;
-   cls #(
-      .DATA_W(MAN_W)
-   ) cls_b (
-      .data_in (op_b_man),
-      .data_out(b_lz)
-   );
-   wire [MAN_W-1:0] a_man = op_a_man << a_lz;
-   wire [MAN_W-1:0] b_man = op_b_man << b_lz;
+   wire [MAN_W-1:0] a_man, b_man;
+   wire [AE_W-1:0] mul_exp_n;
+   generate
+      if (SUBNORMALS) begin : gen_sub_in
+         localparam LZ_W = $clog2(MAN_W + 1);
+         wire [LZ_W-1:0] a_lz, b_lz;
+         cls #(
+            .DATA_W(MAN_W)
+         ) cls_a (
+            .data_in (op_a_man),
+            .data_out(a_lz)
+         );
+         cls #(
+            .DATA_W(MAN_W)
+         ) cls_b (
+            .data_in (op_b_man),
+            .data_out(b_lz)
+         );
+         assign a_man = op_a_man << a_lz;
+         assign b_man = op_b_man << b_lz;
+         assign mul_exp_n = {{(AE_W - EXP_W) {1'b0}}, op_a_exp} +
+            {{(AE_W - EXP_W) {1'b0}}, op_b_exp} - BIAS - a_lz - b_lz;
+      end else begin : gen_norm_in
+         assign a_man = op_a_man;
+         assign b_man = op_b_man;
+         assign mul_exp_n = {{(AE_W - EXP_W) {1'b0}}, op_a_exp} +
+            {{(AE_W - EXP_W) {1'b0}}, op_b_exp} - BIAS;
+      end
+   endgenerate
 
    wire mul_sign = op_a_sign ^ op_b_sign;
    wire mul_zero = ~(|a_man & |b_man);
    // a zero product must not take part in the alignment
-   wire [AE_W-1:0] mul_exp = mul_zero ? EXP_ZERO :
-      {{(AE_W - EXP_W) {1'b0}}, op_a_exp} + {{(AE_W - EXP_W) {1'b0}}, op_b_exp} - BIAS - a_lz - b_lz;
+   wire [AE_W-1:0] mul_exp = mul_zero ? EXP_ZERO : mul_exp_n;
    wire [2*MAN_W-1:0] mul_man = a_man * b_man;
    wire [2*MAN_W-1:0] mul_man_c_ = mul_man ^ {(2 * MAN_W) {mul_sign}};
    wire [ACC_W+EXTRA:0] mul_man_c = {
@@ -192,21 +206,6 @@ module fmac_core1 #(
    );
 
    wire [AE_W-1:0] exp_diff = EXP_MIN[AE_W-1:0] + 1'b1 - acc_exp_reg + lsc;
-   wire [AE_W-1:0] exp_diff2 = EXP_MIN[AE_W-1:0] - acc_exp_reg;
-   wire [AE_W-1:0] exp_diff2_1 = acc_exp_reg - EXP_MIN[AE_W-1:0] - 1'b1;
-   // the left shift less 1
-   wire [AE_W-1:0] lshift = exp_diff[AE_W-1] ? lsc : exp_diff2_1;
-
-   // right shift of a result below the subnormal exponent; the accumulator's exponent is
-   // that low in the small formats only for a zero sum, so the shift is not a named wire
-   localparam RSH_W = $clog2(RSHIFT_LIM + 1);
-   wire [ACC_W+EXTRA+RSHIFT_LIM:0] man_rsht = $signed({acc_man_reg, {RSHIFT_LIM{1'b0}}}) >>>
-      ((exp_diff2 > RSHIFT_LIM) ? RSHIFT_LIM[RSH_W-1:0] : exp_diff2[RSH_W-1:0]);
-   wire [ACC_W+EXTRA:0] man_rsht_st = {
-      man_rsht[ACC_W+EXTRA+RSHIFT_LIM:RSHIFT_LIM+1], |man_rsht[RSHIFT_LIM:0]
-   };
-   wire [ACC_W+EXTRA:0] man_norm = exp_diff2[AE_W-1] ?
-      {acc_man_reg[ACC_W+EXTRA-1:0], 1'b0} << lshift : man_rsht_st;
 
    // the result's exponent, never negative; with a wider accumulator exponent (XE > 0),
    // from 2**(EXP_W+1)-1 up it saturates at 2**(EXP_W+1)-2, an overflow for pack that a
@@ -219,9 +218,40 @@ module fmac_core1 #(
             {{EXP_W{1'b1}}, 1'b0} : e[EXP_W:0];
       end
    endfunction
-   assign res_exp = res_exp_f(acc_exp_reg, lshift);
-   assign res_man = {
-      man_norm[ACC_W+EXTRA-:MAN_W+EXTRA-1], |man_norm[ACC_W+EXTRA-(MAN_W+EXTRA-1):0]
-   };
+   generate
+      if (SUBNORMALS) begin : gen_sub_out
+         wire [AE_W-1:0] exp_diff2 = EXP_MIN[AE_W-1:0] - acc_exp_reg;
+         wire [AE_W-1:0] exp_diff2_1 = acc_exp_reg - EXP_MIN[AE_W-1:0] - 1'b1;
+         // the left shift less 1
+         wire [AE_W-1:0] lshift = exp_diff[AE_W-1] ? lsc : exp_diff2_1;
+
+         // right shift of a result below the subnormal exponent; the accumulator's exponent
+         // is that low in the small formats only for a zero sum, so the shift is not a named
+         // wire
+         localparam RSH_W = $clog2(RSHIFT_LIM + 1);
+         wire [ACC_W+EXTRA+RSHIFT_LIM:0] man_rsht = $signed({acc_man_reg, {RSHIFT_LIM{1'b0}}}) >>>
+            ((exp_diff2 > RSHIFT_LIM) ? RSHIFT_LIM[RSH_W-1:0] : exp_diff2[RSH_W-1:0]);
+         wire [ACC_W+EXTRA:0] man_rsht_st = {
+            man_rsht[ACC_W+EXTRA+RSHIFT_LIM:RSHIFT_LIM+1], |man_rsht[RSHIFT_LIM:0]
+         };
+         wire [ACC_W+EXTRA:0] man_norm = exp_diff2[AE_W-1] ?
+            {acc_man_reg[ACC_W+EXTRA-1:0], 1'b0} << lshift : man_rsht_st;
+
+         assign res_exp = res_exp_f(acc_exp_reg, lshift);
+         assign res_man = {
+            man_norm[ACC_W+EXTRA-:MAN_W+EXTRA-1], |man_norm[ACC_W+EXTRA-(MAN_W+EXTRA-1):0]
+         };
+      end else begin : gen_flush_out
+         // full normalization; below the normal range (exp_diff > 0) the result is zero
+         wire tiny = ~exp_diff[AE_W-1] & (|exp_diff);
+         // the normalized accumulator without its sign bit
+         wire [ACC_W+EXTRA-1:0] man_norm = acc_man_reg[ACC_W+EXTRA-1:0] << lsc;
+
+         assign res_exp = tiny ? {(EXP_W + 1) {1'b0}} : res_exp_f(acc_exp_reg, {{(AE_W - LSC_W) {1'b0}}, lsc});
+         assign res_man = tiny ? {(MAN_W + EXTRA) {1'b0}} : {
+            man_norm[ACC_W+EXTRA-1-:MAN_W+EXTRA-1], |man_norm[ACC_W+EXTRA-1-(MAN_W+EXTRA-1):0]
+         };
+      end
+   endgenerate
 
 endmodule
