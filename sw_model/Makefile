@@ -68,6 +68,21 @@ fmac-accuracy: $(FMAC_ACCURACY)
 $(FMAC_ACCURACY): study/fmac_accuracy.c $(MODEL_OBJ) $(MODEL_HDR)
 	$(CC) $(CFLAGS) -ffp-contract=off study/fmac_accuracy.c $(MODEL_OBJ) -lmpfr -lgmp -lm -o $@
 
+# TestFloat level-1 f*_mulAdd vectors as fmac streams a*b + c*1, with each feedback rounding
+# and rounding mode (RTO_FMTS: f16 f32 f64)
+RTO_TESTFLOAT:=$(BUILD_DIR)/rto_testfloat
+RTO_FMTS?=f16 f32 f64
+TF_GEN:=$(abspath ../lib/sim/testfloat-build/berkeley-testfloat-3/build/Linux-x86_64-GCC/testfloat_gen)
+
+$(RTO_TESTFLOAT): study/rto_testfloat.c $(MODEL_OBJ) $(MODEL_HDR)
+	$(CC) $(CFLAGS) study/rto_testfloat.c $(MODEL_OBJ) -lm -o $@
+
+rto-testfloat: $(RTO_TESTFLOAT)
+	@for f in $(RTO_FMTS); do case $$f in f16) w="16 5";; f32) w="32 8";; f64) w="64 11";; esac; \
+	  for fb in 0 1 2 3 4; do r=0; for m in near_even minMag min max near_maxMag; do \
+	    $(TF_GEN) -level 1 -r$$m $${f}_mulAdd | $(RTO_TESTFLOAT) $$w $$r $$fb; r=$$((r + 1)); \
+	  done; done; done
+
 FMA_FORMATS:=$(BUILD_DIR)/fma_formats
 
 # ffma/fmac test: FP4, FP6, FP8 exhaustive; bfloat16 to binary128 random (needs MPFR)
@@ -127,4 +142,4 @@ $(BUILD_DIR)/%.o: %.cpp $(CXX_HDR)
 clean:
 	rm -rf $(BUILD_DIR) python/__pycache__ tests/__pycache__
 
-.PHONY: run run-tests run-math-accuracy test check fmac-accuracy clean
+.PHONY: run run-tests run-math-accuracy test check fmac-accuracy rto-testfloat clean

@@ -21,7 +21,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "python"))
 import ieee754  # noqa: E402
 
 FORMATS = [(32, 8), (16, 5), (64, 11)]
-# fmac only, with the one-cycle loop (fmac_core1): FP4 E2M1, FP8 E4M3 and E5M2
+# fmac only, small formats with the one-cycle loop (fmac_core1): FP4 E2M1, FP8 E4M3 and E5M2
 MAC_FORMATS = [(4, 2), (8, 4), (8, 5)]
 OPS = ["add", "sub", "mul", "div"]
 OP_WEIGHTS = [30, 30, 35, 5]

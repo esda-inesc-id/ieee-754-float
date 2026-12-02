@@ -377,7 +377,7 @@ static double to_double(format f, u128 bits) {
 double ieee754_to_double(uint64_t bits, int data_w, int exp_w) { return to_double(make_format(data_w, exp_w), bits); }
 
 // fmac formats up to this width have a one-cycle loop (fmac.v)
-#define MAC_LOOP1_W 8
+#define MAC_LOOP1_W 16
 
 // Accumulator words: native 128 bits, and 256 bits for formats up to binary128.
 typedef u128 word128;

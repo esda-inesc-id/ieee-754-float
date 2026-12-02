@@ -82,10 +82,10 @@ module fmac #(
    wire [MAN_W+EXTRA-1:0] mac_man;
    wire [            2:0] mac_res_special;
 
-   // formats up to 8 bits: product, alignment and addition in one cycle into one
+   // formats up to 16 bits: product, alignment and addition in one cycle into one
    // accumulator (fmac_core1); wider ones: the pipelined core with two interleaved
    // accumulators
-   localparam LOOP1 = DATA_W <= 8;
+   localparam LOOP1 = DATA_W <= 16;
    // cycles from the last product to the pack input, where the rounding mode is used
    localparam RND_DLY = LOOP1 ? 1 : 7;
 
