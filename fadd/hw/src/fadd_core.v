@@ -1,9 +1,8 @@
 `timescale 1ns / 1ps
 
 module fadd_core #(
-   parameter EXP_W         = 8,
-   parameter MAN_W         = 24,
-   parameter SPECIAL_CASES = 1
+   parameter EXP_W = 8,
+   parameter MAN_W = 24
 ) (
    input clk,
    input rst,
@@ -39,7 +38,7 @@ module fadd_core #(
 
 
    // Special cases
-   wire special_int = SPECIAL_CASES & (op_a_nan | op_a_inf | op_b_nan | op_b_inf);
+   wire special_int = op_a_nan | op_a_inf | op_b_nan | op_b_inf;
    wire inf_diff = op_a_inf & op_b_inf & (op_a_sign ^ op_b_sign);
    // a NaN, an infinity, or two zeros of the same sign, whose sum keeps that sign; zeros
    // of opposite signs cancel in the datapath

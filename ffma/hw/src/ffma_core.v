@@ -4,12 +4,11 @@
 // and c are aligned as magnitudes, the smaller one with a sticky bit, then added in two's
 // complement and normalized as in fmac_core.
 module ffma_core #(
-   parameter EXP_W         = 8,
-   parameter MAN_W         = 24,
-   parameter SPECIAL_CASES = 1,
+   parameter EXP_W      = 8,
+   parameter MAN_W      = 24,
    // 1: IEEE 754 with subnormals. 0: the operands are normalized or zero, and results below
    // the normal range are flushed to zero (as in fmac_core)
-   parameter SUBNORMALS    = 1
+   parameter SUBNORMALS = 1
 ) (
    input clk,
    input rst,
@@ -258,7 +257,7 @@ module ffma_core #(
    wire [4:0] res_flags = flags_pipe[5*SPECIAL_DELAY-1-:5];
    wire       res_nan = res_flags[0] | (res_flags[1] & res_flags[2]);
 
-   wire       special = (SPECIAL_CASES != 0) & (|res_flags);
+   wire       special = |res_flags;
    // a NaN, -0 or +0 when both terms are zeros of one sign, or an infinity
    wire       res_zero = res_flags[3] | res_flags[4];
    assign res_special = {

@@ -5,14 +5,13 @@
 // first cycle with valid_i low) the outputs carry the normalized accumulator, which pack
 // rounds and registers. The arithmetic is that of fmac_core with STEP = 1.
 module fmac_core1 #(
-   parameter EXP_W         = 2,
-   parameter MAN_W         = 2,
-   parameter SPECIAL_CASES = 1,
-   parameter LGUARD_W      = 0,
-   parameter RGUARD_W      = 0,
+   parameter EXP_W      = 2,
+   parameter MAN_W      = 2,
+   parameter LGUARD_W   = 0,
+   parameter RGUARD_W   = 0,
    // 1: IEEE 754 with subnormals. 0: the operands are normalized or zero, and results below
    // the normal range are flushed to zero (as in fmac_core)
-   parameter SUBNORMALS    = 1
+   parameter SUBNORMALS = 1
 ) (
    input clk,
    input rst,
@@ -176,7 +175,7 @@ module fmac_core1 #(
    end
 
    wire res_nan = acc_flags[0] | (acc_flags[1] & acc_flags[2]);
-   wire special = (SPECIAL_CASES != 0) & (|acc_flags);
+   wire special = |acc_flags;
    // a NaN, -0 or +0 for streams of signed zeros, or an infinity
    wire res_zero = acc_flags[3] | acc_flags[4];
    assign res_special = {

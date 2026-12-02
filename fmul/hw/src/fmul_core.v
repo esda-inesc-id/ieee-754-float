@@ -1,10 +1,9 @@
 `timescale 1ns / 1ps
 
 module fmul_core #(
-   parameter EXP_W         = 8,
-   parameter MAN_W         = 24,
-   parameter SPECIAL_CASES = 1,
-   parameter OUT_REG       = 0,
+   parameter EXP_W   = 8,
+   parameter MAN_W   = 24,
+   parameter OUT_REG = 0,
    // 1 normalizes a subnormal operand, so the product needs at most a 1-bit left shift
    parameter PRENORM       = 0
 ) (
@@ -42,7 +41,7 @@ module fmul_core #(
 
    // Special cases
    // kind, as in pack: a NaN, an infinity, or a zero for a zero operand
-   wire             special_int = SPECIAL_CASES & (op_a_nan | op_a_inf | op_b_nan | op_b_inf);
+   wire             special_int = op_a_nan | op_a_inf | op_b_nan | op_b_inf;
    wire             nan_int = op_a_nan | op_b_nan | op_a_zero | op_b_zero;
    wire [      1:0] kind_int = special_int ? (nan_int ? 2'b01 : 2'b10) :
       (op_a_zero | op_b_zero) ? 2'b11 : 2'b00;

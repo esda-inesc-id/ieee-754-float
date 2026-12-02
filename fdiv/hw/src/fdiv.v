@@ -1,9 +1,8 @@
 `timescale 1ns / 1ps
 
 module fdiv #(
-   parameter DATA_W        = 32,
-   parameter EXP_W         = 8,
-   parameter SPECIAL_CASES = 1
+   parameter DATA_W = 32,
+   parameter EXP_W  = 8
 ) (
    input clk,
    input rst,
@@ -73,9 +72,8 @@ module fdiv #(
    wire [MAN_W+EXTRA:0] div_man;
    wire [      2:0] div_res_special;
    fdiv_core #(
-      .EXP_W        (EXP_W),
-      .MAN_W        (DATA_W - EXP_W),
-      .SPECIAL_CASES(SPECIAL_CASES)
+      .EXP_W(EXP_W),
+      .MAN_W(DATA_W - EXP_W)
    ) div0 (
       .clk(clk),
       .rst(rst),

@@ -1,9 +1,8 @@
 `timescale 1ns / 1ps
 
 module fmul #(
-   parameter DATA_W        = 32,
-   parameter EXP_W         = 8,
-   parameter SPECIAL_CASES = 1
+   parameter DATA_W = 32,
+   parameter EXP_W  = 8
 ) (
    input clk,
    input rst,
@@ -72,10 +71,9 @@ module fmul #(
    wire [2*MAN_W-1:0] mul_man;
    wire [      2:0] mul_res_special;
    fmul_core #(
-      .EXP_W        (EXP_W),
-      .MAN_W        (DATA_W - EXP_W),
-      .SPECIAL_CASES(SPECIAL_CASES),
-      .PRENORM      (1)
+      .EXP_W  (EXP_W),
+      .MAN_W  (DATA_W - EXP_W),
+      .PRENORM(1)
    ) mul0 (
       .clk(clk),
       .rst(rst),

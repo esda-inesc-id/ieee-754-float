@@ -75,11 +75,10 @@ Compile it with the files of Table~\ref{tab:files}.
 
 \begin{vcode}
 fmac #(
-   .DATA_W       (32),
-   .EXP_W        (8),
-   .SPECIAL_CASES(1),
-   .LGUARD_W     (0),
-   .RGUARD_W     (0)
+   .DATA_W  (32),
+   .EXP_W   (8),
+   .LGUARD_W(0),
+   .RGUARD_W(0)
 ) fmac0 (
    .clk     (clk),
    .rst     (rst),

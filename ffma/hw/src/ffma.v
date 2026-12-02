@@ -1,9 +1,8 @@
 `timescale 1ns / 1ps
 
 module ffma #(
-   parameter DATA_W        = 32,
-   parameter EXP_W         = 8,
-   parameter SPECIAL_CASES = 1
+   parameter DATA_W = 32,
+   parameter EXP_W  = 8
 ) (
    input clk,
    input rst,
@@ -96,9 +95,8 @@ module ffma #(
    wire [MAN_W+EXTRA-1:0] fma_man;
    wire [          2:0] fma_res_special;
    ffma_core #(
-      .EXP_W        (EXP_W),
-      .MAN_W        (DATA_W - EXP_W),
-      .SPECIAL_CASES(SPECIAL_CASES)
+      .EXP_W(EXP_W),
+      .MAN_W(DATA_W - EXP_W)
    ) fma0 (
       .clk(clk),
       .rst(rst),

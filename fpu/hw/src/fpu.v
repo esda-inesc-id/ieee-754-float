@@ -1,9 +1,8 @@
 `timescale 1ns / 1ps
 
 module fpu #(
-   parameter DATA_W        = 32,
-   parameter EXP_W         = 8,
-   parameter SPECIAL_CASES = 1
+   parameter DATA_W = 32,
+   parameter EXP_W  = 8
 ) (
    input clk,
    input rst,
@@ -80,9 +79,8 @@ module fpu #(
    wire [MAN_W+EXTRA:0] add_man;
    wire [        2:0] add_res_special;
    fadd_core #(
-      .EXP_W        (EXP_W),
-      .MAN_W        (DATA_W - EXP_W),
-      .SPECIAL_CASES(SPECIAL_CASES)
+      .EXP_W(EXP_W),
+      .MAN_W(DATA_W - EXP_W)
    ) add0 (
       .clk(clk),
       .rst(rst),
@@ -119,10 +117,9 @@ module fpu #(
    wire [2*MAN_W-1:0] mul_man;
    wire [      2:0] mul_res_special;
    fmul_core #(
-      .EXP_W        (EXP_W),
-      .MAN_W        (DATA_W - EXP_W),
-      .SPECIAL_CASES(SPECIAL_CASES),
-      .OUT_REG      (1)
+      .EXP_W  (EXP_W),
+      .MAN_W  (DATA_W - EXP_W),
+      .OUT_REG(1)
    ) mul0 (
       .clk(clk),
       .rst(rst),
@@ -159,9 +156,8 @@ module fpu #(
    wire [MAN_W+EXTRA:0] div_man;
    wire [      2:0] div_res_special;
    fdiv_core #(
-      .EXP_W        (EXP_W),
-      .MAN_W        (DATA_W - EXP_W),
-      .SPECIAL_CASES(SPECIAL_CASES)
+      .EXP_W(EXP_W),
+      .MAN_W(DATA_W - EXP_W)
    ) div0 (
       .clk(clk),
       .rst(rst),

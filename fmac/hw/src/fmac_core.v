@@ -1,18 +1,17 @@
 `timescale 1ns / 1ps
 
 module fmac_core #(
-   parameter EXP_W         = 8,
-   parameter MAN_W         = 24,
-   parameter SPECIAL_CASES = 1,
-   parameter LGUARD_W      = 0,
-   parameter RGUARD_W      = 0,
+   parameter EXP_W      = 8,
+   parameter MAN_W      = 24,
+   parameter LGUARD_W   = 0,
+   parameter RGUARD_W   = 0,
    // largest left normalization shift of the accumulator per accumulation: 1, or up to
    // LGUARD_W + 2 * MAN_W + RGUARD_W + 3 for full normalization (architecture studies)
-   parameter STEP          = 1,
+   parameter STEP       = 1,
    // 1: IEEE 754 with subnormals. 0: the operands are normalized or zero, and results below
    // the normal range are flushed to zero (posit, whose results never are; IEEE 754 with
    // flush to zero): no operand normalization and no right shift of the result
-   parameter SUBNORMALS    = 1
+   parameter SUBNORMALS = 1
 ) (
    input clk,
    input rst,
@@ -336,7 +335,7 @@ module fmac_core #(
    wire [4:0] res_flags = flags_pipe[5*SPECIAL_DELAY-1-:5];
    wire       res_nan = res_flags[0] | (res_flags[1] & res_flags[2]);
 
-   wire       special = (SPECIAL_CASES != 0) & (|res_flags);
+   wire       special = |res_flags;
    // a NaN, -0 or +0 for streams of signed zeros, or an infinity
    wire       res_zero = res_flags[3] | res_flags[4];
    assign res_special = {

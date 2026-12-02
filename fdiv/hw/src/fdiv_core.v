@@ -1,9 +1,8 @@
 `timescale 1ns / 1ps
 
 module fdiv_core #(
-   parameter EXP_W         = 8,
-   parameter MAN_W         = 24,
-   parameter SPECIAL_CASES = 1
+   parameter EXP_W = 8,
+   parameter MAN_W = 24
 ) (
    input clk,
    input rst,
@@ -43,7 +42,7 @@ module fdiv_core #(
    localparam BIAS = 2 ** (EXP_W - 1) - 1;
 
    // Special cases
-   wire special_int = SPECIAL_CASES & (op_a_nan | op_a_inf | op_b_nan | op_b_inf | op_b_zero);
+   wire special_int = op_a_nan | op_a_inf | op_b_nan | op_b_inf | op_b_zero;
    wire special_sign = op_a_sign ^ op_b_sign;
    wire special_nan = op_a_nan | op_b_nan | (op_a_inf & op_b_inf) | (op_a_zero & op_b_zero);
    // a NaN, a zero for a zero dividend or a finite number over infinity, or an infinity

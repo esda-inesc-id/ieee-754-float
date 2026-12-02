@@ -1,13 +1,12 @@
 `timescale 1ns / 1ps
 
 module fmac #(
-   parameter DATA_W        = 32,
-   parameter EXP_W         = 8,
-   parameter SPECIAL_CASES = 1,
-   parameter LGUARD_W      = 0,
-   parameter RGUARD_W      = 0,
+   parameter DATA_W   = 32,
+   parameter EXP_W    = 8,
+   parameter LGUARD_W = 0,
+   parameter RGUARD_W = 0,
    // accumulator normalization step; see fmac_core.v
-   parameter STEP          = 1
+   parameter STEP     = 1
 ) (
    input clk,
    input rst,
@@ -92,11 +91,10 @@ module fmac #(
    generate
       if (LOOP1) begin : gen_loop1
          fmac_core1 #(
-            .EXP_W        (EXP_W),
-            .MAN_W        (MAN_W),
-            .SPECIAL_CASES(SPECIAL_CASES),
-            .LGUARD_W     (LGUARD_W),
-            .RGUARD_W     (RGUARD_W)
+            .EXP_W   (EXP_W),
+            .MAN_W   (MAN_W),
+            .LGUARD_W(LGUARD_W),
+            .RGUARD_W(RGUARD_W)
          ) mac0 (
             .clk(clk),
             .rst(rst),
@@ -125,12 +123,11 @@ module fmac #(
          );
       end else begin : gen_pipe
          fmac_core #(
-            .EXP_W        (EXP_W),
-            .MAN_W        (MAN_W),
-            .SPECIAL_CASES(SPECIAL_CASES),
-            .LGUARD_W     (LGUARD_W),
-            .RGUARD_W     (RGUARD_W),
-            .STEP         (STEP)
+            .EXP_W   (EXP_W),
+            .MAN_W   (MAN_W),
+            .LGUARD_W(LGUARD_W),
+            .RGUARD_W(RGUARD_W),
+            .STEP    (STEP)
          ) mac0 (
             .clk(clk),
             .rst(rst),
