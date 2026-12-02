@@ -1,8 +1,9 @@
 `timescale 1ns / 1ps
 
-// Applies TestFloat vectors (a b result flags) from vectors.tv to one unit.
-// The units have no exception flags, so only the result is compared, and any
-// NaN matches any NaN. Failing vectors are written to fails.tv.
+// Applies TestFloat vectors (a b result flags) from vectors.tv to one unit. Any NaN
+// matches any NaN. With TF_FLAGS the unit's exception flags {NV, DZ, OF, UF, NX} must
+// equal the vector's (TestFloat's order); without, only the result is compared. Failing
+// vectors are written to fails.tv, with the unit's result (and flags) last.
 
 // The run configuration (TF_DUT, TF_DATA_W, TF_EXP_W, TF_RND, TF_FPU, TF_FUNCT, TF_3OP,
 // TF_FMA, TF_RESTART) comes from sim_config.vh, written by the make flow. With TF_3OP a
@@ -33,6 +34,7 @@ module testfloat_tb;
    reg  [DATA_W-1:0] op_b = 0;
    reg  [DATA_W-1:0] op_c = 0;
    wire [DATA_W-1:0] res;
+   wire [       4:0] res_flags;
 
    `TF_DUT #(
       .DATA_W(DATA_W),
@@ -51,8 +53,14 @@ module testfloat_tb;
 `ifdef TF_FMA
       .op_c   (op_c),
 `endif
+`ifdef TF_FLAGS
+      .flags  (res_flags),
+`endif
       .res    (res)
    );
+`ifndef TF_FLAGS
+   assign res_flags = 5'd0;
+`endif
 
    function is_nan(input [DATA_W-1:0] x);
       is_nan = (&x[DATA_W-2-:EXP_W]) & (|x[F_W-1:0]);
@@ -129,12 +137,17 @@ module testfloat_tb;
          end
 
          vectors = vectors + 1;
-         if (!(res === expected || (is_nan(res) === 1'b1 && is_nan(expected)))) begin
+         if (!(res === expected || (is_nan(res) === 1'b1 && is_nan(expected)))
+`ifdef TF_FLAGS
+             || res_flags !== flags[4:0]
+`endif
+             ) begin
             fails = fails + 1;
 `ifdef TF_3OP
-            $fdisplay(fail_fd, "%h %h %h %h %h", vec_a, vec_b, vec_c, expected, res);
+            $fdisplay(fail_fd, "%h %h %h %h %h %h %h", vec_a, vec_b, vec_c, expected, flags, res,
+                      res_flags);
 `else
-            $fdisplay(fail_fd, "%h %h %h %h", vec_a, vec_b, expected, res);
+            $fdisplay(fail_fd, "%h %h %h %h %h %h", vec_a, vec_b, expected, flags, res, res_flags);
 `endif
          end
 

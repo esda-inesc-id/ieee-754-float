@@ -32,7 +32,7 @@ testfloat: $(TF_GEN)
 	    rup) r=3 g=-rmax;; rmm) r=4 g=-rnear_maxMag;; *) echo "unknown mode $$m"; exit 1;; esac; \
 	  $(TF_GEN) -level $(TF_LEVEL) $$g $${fmt}_$$op 2>/dev/null $(if $(TF_N),| head -n $(TF_N)) > vectors.tv; \
 	  $(MAKE) --no-print-directory clean; \
-	  $(MAKE) --no-print-directory run TESTFLOAT=1 TF_OP=$$op TF_RND=$$r TF_FMT=$$fmt > testfloat_$${fmt}_$${op}_$$m.rpt 2>&1; \
+	  $(MAKE) --no-print-directory run TESTFLOAT=1 TF_FLAGS=1 TF_OP=$$op TF_RND=$$r TF_FMT=$$fmt > testfloat_$${fmt}_$${op}_$$m.rpt 2>&1; \
 	  [ -f fails.tv ] && mv fails.tv fails_$${fmt}_$${op}_$$m.tv; \
 	  echo "$(CORE) $${fmt}_$$op $$m: $$(grep -h 'TESTFLOAT' testfloat_$${fmt}_$${op}_$$m.rpt | tail -1)"; \
 	  grep -q 'TESTFLOAT' testfloat_$${fmt}_$${op}_$$m.rpt || tail -n 20 testfloat_$${fmt}_$${op}_$$m.rpt; \
@@ -44,7 +44,7 @@ testfloat: $(TF_GEN)
 EX_FMTS?=fp4 fp6 e4m3 e5m2
 FMA_VECTORS=$(abspath $(FPU_DIR)/sw_model/build/fma_vectors)
 
-$(FMA_VECTORS):
+$(FMA_VECTORS): $(FPU_DIR)/sw_model/tests/fma_vectors.c $(wildcard $(FPU_DIR)/sw_model/c/*)
 	$(MAKE) -C $(FPU_DIR)/sw_model build/fma_vectors
 
 exhaustive: $(FMA_VECTORS)
@@ -62,4 +62,22 @@ exhaustive: $(FMA_VECTORS)
 testfloat-clean:
 	@rm -f vectors.tv fails.tv fails_*.tv testfloat_*.rpt exhaustive_*.rpt sim_config.vh
 
-.PHONY: testfloat testfloat-build testfloat-clean exhaustive
+.PHONY: testfloat testfloat-build testfloat-clean exhaustive model-fma
+
+# ffma against the C model, exception flags included: MODEL_N random a*b + c of the
+# formats MODEL_FMA_FMTS in each mode, drawn so that every exception is frequent
+# (sw_model/tests/fma_vectors.c)
+MODEL_FMA_FMTS?=f16 f32 f64
+MODEL_N?=200000
+
+model-fma: $(FMA_VECTORS)
+	@status=0; for fmt in $(MODEL_FMA_FMTS); do for m in $(TF_MODES); do \
+	  case $$fmt in f16) w="16 5";; f32) w="32 8";; f64) w="64 11";; *) echo "unknown format $$fmt"; exit 1;; esac; \
+	  case $$m in rne) r=0;; rtz) r=1;; rdn) r=2;; rup) r=3;; rmm) r=4;; *) echo "unknown mode $$m"; exit 1;; esac; \
+	  $(FMA_VECTORS) $$w $$r $(MODEL_N) > vectors.tv; \
+	  $(MAKE) --no-print-directory clean; \
+	  $(MAKE) --no-print-directory run TESTFLOAT=1 TF_FLAGS=1 TF_OP=mulAdd TF_RND=$$r TF_FMT=$$fmt > model_$${fmt}_$$m.rpt 2>&1; \
+	  [ -f fails.tv ] && mv fails.tv fails_model_$${fmt}_$$m.tv; \
+	  echo "$(CORE) $$fmt model mulAdd $$m: $$(grep -h 'TESTFLOAT' model_$${fmt}_$$m.rpt | tail -1)"; \
+	  grep -Eq 'TESTFLOAT vectors=[1-9][0-9]* fails=0$$' model_$${fmt}_$$m.rpt || status=1; \
+	done; done; rm -f vectors.tv; $(MAKE) --no-print-directory clean; exit $$status

@@ -2,7 +2,8 @@
 //
 // Operands and results are raw encodings in the low data_w bits of a uint64_t.
 // Rounding follows the mode set by ieee754_set_rounding, to nearest ties to even by
-// default. There are no exception flags.
+// default. The IEEE 754 exceptions raised accumulate in a flag word, as in SoftFloat
+// (ieee754_get_flags).
 // Every NaN result is the quiet NaN with sign 0 and only the top fraction bit set.
 //
 // Supported formats: 6 <= data_w - exp_w <= 53, 2 <= exp_w <= 11, data_w <= 64. fmac and ffma
@@ -46,6 +47,20 @@ int ieee754_get_special(void);
 // The kind of the OCP formats, as the RTL's fmac takes it: FINITE below 8 bits (FP4 E2M1,
 // FP6 E3M2), FN for FP8 E4M3, IEEE for the others
 int ieee754_special_of(int data_w, int exp_w);
+
+// IEEE 754 exception flags, in RISC-V fflags (and SoftFloat) order. Every operation ORs
+// the exceptions it raises into a flag word, which ieee754_clear_flags clears. Underflow
+// is a tiny and inexact result, tininess detected after rounding (RISC-V, x86). An fmac
+// stream raises the overflow, underflow and inexact of its result only.
+enum {
+  IEEE754_NX = 1,   // inexact
+  IEEE754_UF = 2,   // underflow
+  IEEE754_OF = 4,   // overflow
+  IEEE754_DZ = 8,   // divide by zero
+  IEEE754_NV = 16   // invalid operation
+};
+unsigned ieee754_get_flags(void);
+void ieee754_clear_flags(void);
 
 // Sets the rounding mode of later add, sub, mul, div and fmac products (low 3 bits of mode).
 void ieee754_set_rounding(int mode);

@@ -45,8 +45,13 @@ time fails. The stream and
 mixed-operation tests use mode 0.
 
 The testbench applies one vector at a time and waits for \sig{valid\_o}, for at most
-1,000 clock cycles. It compares the result bits only, because the units have no
-exception flag outputs. Any NaN result matches any expected NaN.
+1,000 clock cycles. It compares the result bits, and for \sig{ffma}, the unit with
+exception flags, also the flags. Any NaN result matches any expected NaN.
+
+\sig{make -C ffma/hw/sim model-fma}, part of the regular run, also checks \sig{ffma}
+against the C model, flags included: 200,000 random $a \cdot b + c$ in each format and
+mode, with exponents drawn so that every exception is frequent
+(\file{sw\_model/\allowbreak tests/\allowbreak fma\_vectors.c}).
 
 Table~\ref{tab:tf_ops} lists the operations of each unit, and
 Table~\ref{tab:tf_runs} the two test runs. For \sig{f32\_mulAdd}, the testbench
@@ -153,8 +158,10 @@ nor waived, or if a waived point is hit.
 
 Logic that cannot be reached is removed, and reachable logic gets a test. A waiver in
 \file{lib/sim/coverage\_waivers.txt} excludes only logic that some configuration needs
-but that is proven unreachable in the one tested, and it carries the proof. Its three
-waivers are in \sig{fmac}: two sticky points that only the 4-bit format cannot reach
+but that is proven unreachable in the one tested, and it carries the proof. The
+waivers: in \sig{fmac}, two sticky points that only the 4-bit format cannot reach
 (proven by \sig{make -C fmac/hw/sim fp4-reach}, which enumerates every state of the
 4-bit accumulator reachable from reset), and the top bit of a result exponent that no
-tested format reaches; every other point of every unit is covered.
+tested format reaches; in \sig{fadd}, the underflow flag, as a sum below the smallest
+normal number is exact; in \sig{ffma}, the DZ flag. Every other point of every unit
+is covered.

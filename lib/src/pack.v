@@ -38,7 +38,10 @@ module pack #(
    input [(NORM != 0 ? (RSHIFT != 0 ? EXP_W + 2 : EXP_W) : EXP_I_W)-1:0] exp_i,
    input [(NORM != 0 ? IN_W : MAN_W + 3)-1:0] man_i,
 
-   output reg [DATA_W-1:0] data_o
+   output reg [DATA_W-1:0] data_o,
+   // with data_o, the exceptions of a computed result {OF, UF, NX} (see round.v); zero for
+   // a special result, whose exceptions (NV, DZ) the unit knows
+   output reg [       2:0] exc_o
 );
 
    localparam F_W = MAN_W - 1;
@@ -101,6 +104,7 @@ module pack #(
    wire [EXP_W-1:0] exp_rnd;
    wire [MAN_W-1:0] man_rnd;
    wire             round;
+   wire             overflow, underflow, inexact;
    round #(
       .DATA_W(MAN_W),
       .EXP_W (EXP_W),
@@ -113,9 +117,12 @@ module pack #(
       .sign      (r_sign),
       .rnd_mode  (r_rnd_mode),
 
-      .exponent_o(exp_rnd),
-      .mantissa_o(man_rnd),
-      .round     (round)
+      .exponent_o (exp_rnd),
+      .mantissa_o (man_rnd),
+      .round      (round),
+      .overflow_o (overflow),
+      .underflow_o(underflow),
+      .inexact_o  (inexact)
    );
 
    wire              nzero = |r_man | round;
@@ -148,9 +155,11 @@ module pack #(
    always @(posedge clk, posedge rst) begin
       if (rst) begin
          data_o  <= {DATA_W{1'b0}};
+         exc_o   <= 3'd0;
          valid_o <= 1'b0;
       end else begin
          data_o  <= {sign, exponent, fraction};
+         exc_o   <= normal ? {overflow, underflow, inexact} : 3'd0;
          valid_o <= r_valid;
       end
    end

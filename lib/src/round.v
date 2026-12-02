@@ -24,7 +24,14 @@ module round #(
 
    output [ EXP_W-1:0] exponent_o,
    output [DATA_W-1:0] mantissa_o,
-   output              round
+   output              round,
+
+   // IEEE 754 exceptions of a computed result (RISC-V fflags OF, UF, NX): overflow;
+   // underflow, a tiny and inexact result, tininess detected after rounding (as RISC-V
+   // and x86); inexact
+   output overflow_o,
+   output underflow_o,
+   output inexact_o
 );
 
    // RNE (0) and the unused codes take the default branch
@@ -64,6 +71,26 @@ module round #(
       endcase
    end
 
+   wire overflow;  // the result exceeds the largest finite number, after rounding
+
+   // Tininess after rounding: the result is below the smallest normal number (a subnormal
+   // mantissa, without the hidden bit), and rounding it to the precision of the normals
+   // (one bit finer: guard is its last bit) would not carry it up to the smallest normal
+   reg up_fine;
+   always @* begin
+      case (rnd_mode)
+         RTZ:     up_fine = 1'b0;
+         RDN:     up_fine = sign & (round_bit | sticky_bit);
+         RUP:     up_fine = ~sign & (round_bit | sticky_bit);
+         default: up_fine = round_bit;  // to nearest: the last bit, guard, is 1 here
+      endcase
+   end
+   wire tiny = ~mantissa_inv[DATA_W+3-1] &
+               ~((&mantissa_inv[DATA_W+3-2:3]) & guard_bit & up_fine);
+   assign underflow_o = tiny & inexact;
+   assign inexact_o   = inexact | overflow;
+   assign overflow_o  = overflow;
+
    wire [  DATA_W:0] mantissa_rnd_int = {1'b0, mantissa_inv[DATA_W+3-1:3]} + round;
 
    // Normalize
@@ -81,7 +108,6 @@ module round #(
 
    // a zero mantissa is never an overflow: the exponent of a zero sum can wrap
    wire             man_nz = |mantissa_rnd_int;
-   wire             overflow;
    generate
       if (SPECIAL == 0) begin : gen_ieee
          // exponent_rnd > EXP_MAX: the top bit, or all ones below it

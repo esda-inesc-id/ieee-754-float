@@ -41,8 +41,20 @@ Figure~\ref{fig:ffma} shows.
 
 \section{Interface Signals}
 
-\sig{ffma} has the signals of Table~\ref{tab:common_sigs} and the third operand
-\sig{op\_c}, with the width of \sig{op\_a}.
+\sig{ffma} has the signals of Table~\ref{tab:common_sigs}, the third operand
+\sig{op\_c}, with the width of \sig{op\_a}, and the output \sig{flags[4:0]}: the
+IEEE~754 exceptions of \sig{res}, valid with it, in the order of the RISC-V
+\sig{fflags} register: \{NV, DZ, OF, UF, NX\}.
+
+\begin{itemize}
+\item NV, invalid operation: a signaling NaN operand, infinity times zero (also with a
+  quiet NaN \sig{op\_c}), or infinities of opposite signs added.
+\item DZ, divide by zero: always 0 here.
+\item OF, overflow: the rounded result exceeds the largest finite number; NX is also set.
+\item UF, underflow: the result is tiny and inexact, tininess detected after rounding,
+  as in RISC-V.
+\item NX, inexact: the rounded result differs from the exact one.
+\end{itemize}
 
 \Needspace*{23\baselineskip}
 \section{Instantiation}
@@ -63,7 +75,8 @@ ffma #(
    .op_a    (op_a),
    .op_b    (op_b),
    .op_c    (op_c),
-   .res     (res)
+   .res     (res),
+   .flags   (flags)
 );
 \end{vcode}
 
@@ -78,6 +91,6 @@ zero sum, $+0$, or $-0$ when \sig{rnd\_mode} is 2.
 
 \section{Accuracy}
 
-\sig{ffma} is correctly rounded: it passes the TestFloat \sig{f32\_mulAdd} vectors
-in all five rounding modes (Section~\ref{sec:testfloat}), and the binary16 and
-binary64 ones.
+\sig{ffma} is correctly rounded and raises the IEEE~754 flags: it passes the
+TestFloat \sig{f32\_mulAdd} vectors, results and flags, in all five rounding modes
+(Section~\ref{sec:testfloat}), and the binary16 and binary64 ones.

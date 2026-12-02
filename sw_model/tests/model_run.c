@@ -45,7 +45,8 @@ static binary_op find_op(const char *name) {
   return NULL;
 }
 
-// TestFloat lines: the operands, the result and the flags.
+// TestFloat lines: the operands, the result and the flags; both must match (the flags in
+// TestFloat's order are the model's).
 static int run_testfloat(const char *name, int data_w, int exp_w) {
   binary_op op = find_op(name);
   int mul_add = !strcmp(name, "mulAdd");
@@ -58,18 +59,22 @@ static int run_testfloat(const char *name, int data_w, int exp_w) {
     int n = sscanf(line, "%" SCNx64 " %" SCNx64 " %" SCNx64 " %" SCNx64 " %" SCNx64, &v[0], &v[1],
                    &v[2], &v[3], &v[4]);
     if (n != (mul_add ? 5 : 4)) return 2;
-    uint64_t expected = v[n - 2];
+    uint64_t expected = v[n - 2], expected_flags = v[n - 1];
     uint64_t res;
+    ieee754_clear_flags();
     if (mul_add) {
       res = ieee754_fma(v[0], v[1], v[2], data_w, exp_w);
     } else {
       res = op(v[0], v[1], data_w, exp_w);
     }
     vectors++;
-    if (res != expected && !(is_nan(res, data_w, exp_w) && is_nan(expected, data_w, exp_w))) {
+    unsigned flags = ieee754_get_flags();
+    if ((res != expected && !(is_nan(res, data_w, exp_w) && is_nan(expected, data_w, exp_w))) ||
+        flags != expected_flags) {
       if (mismatches < 10) {
-        fprintf(stderr, "%s rnd %d %s: expected %" PRIx64 ", model %" PRIx64 "\n", name,
-                ieee754_get_rounding(), strtok(line, "\n"), expected, res);
+        fprintf(stderr, "%s rnd %d %s: expected %" PRIx64 " flags %02" PRIx64 ", model %" PRIx64
+                " flags %02x\n", name, ieee754_get_rounding(), strtok(line, "\n"), expected,
+                expected_flags, res, flags);
       }
       mismatches++;
     }

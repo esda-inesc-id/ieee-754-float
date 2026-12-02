@@ -60,6 +60,11 @@ endif
 ifeq ($(CORE),ffma)
 CFG+=TF_FMA
 endif
+# the units with IEEE 754 exception flags; TF_FLAGS=1 compares them with the vectors'
+FLAGS_CORES=ffma
+ifeq ($(TF_FLAGS)$(filter $(CORE),$(FLAGS_CORES)),1$(CORE))
+CFG+=TF_FLAGS
+endif
 ifeq ($(CORE),fpu)
 TF_FUNCT_add=0
 TF_FUNCT_sub=1

@@ -31,6 +31,7 @@ int ieee754_special_of(int data_w, int exp_w) {
 
 typedef struct {
   int nan;
+  int snan;  // a signaling NaN: IEEE, the top fraction bit clear
   int inf;
   int zero;
   int sign;
@@ -104,9 +105,11 @@ static unpacked unpack(const format *f, u128 bits) {
   int exp_ones = exp_field == (1u << f->exp_w) - 1;
   if (f->special == IEEE754_SPECIAL_IEEE) {
     u.nan = exp_ones && fraction != 0;
+    u.snan = u.nan && !((fraction >> (f->f_w - 1)) & 1);
     u.inf = exp_ones && fraction == 0;
   } else {
     u.nan = f->special == IEEE754_SPECIAL_FN && exp_ones && fraction == (u128)mask(f->f_w);
+    u.snan = 0;
     u.inf = 0;
   }
   u.zero = exp_field == 0 && fraction == 0;
@@ -143,6 +146,11 @@ static void normalize(const format *f, uint32_t exp_i, u128 man_i, int inv, uint
 }
 
 static int rounding_mode = IEEE754_RNE;
+static unsigned exception_flags;
+
+unsigned ieee754_get_flags(void) { return exception_flags; }
+
+void ieee754_clear_flags(void) { exception_flags = 0; }
 
 void ieee754_set_rounding(int mode) { rounding_mode = mode & 7; }
 
@@ -171,6 +179,22 @@ static u128 pack(const format *f, int rnd, int inv, int nsub, int sign_i, uint32
   }
   int round_up = carry | up;
 
+  // Tininess after rounding: a subnormal mantissa (no hidden bit) that rounding to the
+  // precision of the normals (one bit finer, guard its last bit) would not carry up to
+  // the smallest normal
+  int up_fine;
+  switch (rnd) {
+    case IEEE754_RTZ: up_fine = 0; break;
+    case IEEE754_RDN: up_fine = sign_i && (rnd_bit | sticky); break;
+    case IEEE754_RUP: up_fine = !sign_i && (rnd_bit | sticky); break;
+    default: up_fine = rnd_bit; break;
+  }
+  u128 frac_in = (man_inv >> 3) & mask(f->man_w - 1);
+  int tiny = !((man_inv >> (f->man_w + 2)) & 1) &&
+             !(frac_in == mask(f->man_w - 1) && guard && up_fine);
+  if (inexact) exception_flags |= IEEE754_NX;
+  if (tiny && inexact) exception_flags |= IEEE754_UF;
+
   u128 man_rnd = (man_inv >> 3) + (u128)round_up;
   uint32_t exp_rnd = exp_i;
   if ((man_rnd >> f->man_w) & 1) {
@@ -187,6 +211,7 @@ static u128 pack(const format *f, int rnd, int inv, int nsub, int sign_i, uint32
   // FN: the largest exponent with an all-ones fraction is NaN, so it overflows too
   ovf |= f->special == IEEE754_SPECIAL_FN && exp_rnd == exp_max && (man_rnd & mask(f->f_w)) == mask(f->f_w) &&
          (man_rnd >> f->f_w) & 1;
+  if (ovf) exception_flags |= IEEE754_OF | IEEE754_NX;
   if (ovf && f->special != IEEE754_SPECIAL_IEEE) return max_bits(f, sign_i);  // saturate
   if (ovf) {
     int ovf_inf = rnd == IEEE754_RTZ ? 0 : rnd == IEEE754_RDN ? sign_i : rnd == IEEE754_RUP ? !sign_i : 1;
@@ -204,6 +229,7 @@ static u128 pack(const format *f, int rnd, int inv, int nsub, int sign_i, uint32
 }
 
 static u128 add_unpacked(const format *f, unpacked a, unpacked b) {
+  if (a.snan || b.snan || (a.inf && b.inf && a.sign != b.sign)) exception_flags |= IEEE754_NV;
   if (a.nan || a.inf || b.nan || b.inf) {
     if (a.nan || b.nan || (a.inf && b.inf && a.sign != b.sign)) return nan_bits(f);
     return b.inf ? inf_bits(f, b.sign) : inf_bits(f, a.sign);
@@ -255,6 +281,7 @@ uint64_t ieee754_mul(uint64_t a, uint64_t b, int data_w, int exp_w) {
   unpacked ub = unpack(&f, b);
   int sign = ua.sign ^ ub.sign;
 
+  if (ua.snan || ub.snan || (ua.inf && ub.zero) || (ua.zero && ub.inf)) exception_flags |= IEEE754_NV;
   if (ua.nan || ua.inf || ub.nan || ub.inf) {
     if (ua.nan || ub.nan || ua.zero || ub.zero) return nan_bits(&f);
     return inf_bits(&f, sign);
@@ -273,6 +300,8 @@ uint64_t ieee754_div(uint64_t a, uint64_t b, int data_w, int exp_w) {
   unpacked ub = unpack(&f, b);
   int sign = ua.sign ^ ub.sign;
 
+  if (ua.snan || ub.snan || (ua.inf && ub.inf) || (ua.zero && ub.zero)) exception_flags |= IEEE754_NV;
+  else if (ub.zero && !ua.nan && !ua.inf) exception_flags |= IEEE754_DZ;
   if (ua.nan || ua.inf || ub.nan || ub.inf || ub.zero) {
     if (ua.nan || ub.nan || (ua.inf && ub.inf) || (ua.zero && ub.zero)) return nan_bits(&f);
     if (ub.inf) return (u128)sign << (f.data_w - 1);
@@ -547,6 +576,13 @@ double ieee754_to_double_w(ieee754_u128 bits, int data_w, int exp_w) {
 ieee754_u128 ieee754_fma_w(ieee754_u128 a, ieee754_u128 b, ieee754_u128 c, int data_w, int exp_w) {
   ieee754_mac *m = ieee754_mac_new(data_w, exp_w, 0, 0);
   if (!m) return 0;
+  // invalid: a signaling NaN, infinity times zero (even with a quiet NaN addend), or
+  // infinities of opposite signs added
+  unpacked ua = unpack(&m->c.f, a), ub = unpack(&m->c.f, b), uc = unpack(&m->c.f, c);
+  int inf_zero = (ua.inf && ub.zero) || (ua.zero && ub.inf);
+  int p_inf = (ua.inf || ub.inf) && !ua.nan && !ub.nan && !inf_zero;
+  if (ua.snan || ub.snan || uc.snan || inf_zero || (p_inf && uc.inf && (ua.sign ^ ub.sign) != uc.sign))
+    exception_flags |= IEEE754_NV;
   ieee754_mac_push_w(m, a, b);
   ieee754_mac_push_w(m, c, ieee754_from_double_w(1.0, data_w, exp_w));
   ieee754_u128 r = ieee754_mac_result_w(m);

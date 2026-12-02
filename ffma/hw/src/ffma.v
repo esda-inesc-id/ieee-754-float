@@ -18,7 +18,12 @@ module ffma #(
    input [DATA_W-1:0] op_b,
    input [DATA_W-1:0] op_c,
 
-   output [DATA_W-1:0] res
+   output [DATA_W-1:0] res,
+   // IEEE 754 exceptions of res, in RISC-V fflags order {NV, DZ, OF, UF, NX}: invalid
+   // (a signaling NaN operand, infinity times zero, or infinities of opposite signs
+   // added), divide by zero (never here), overflow, underflow (tininess after
+   // rounding), inexact
+   output [       4:0] flags
 );
 
    // mantissa width, including the hidden bit
@@ -29,6 +34,7 @@ module ffma #(
    wire [EXP_W-1:0] op_a_exp;
    wire [MAN_W-1:0] op_a_man;
    wire             op_a_nan;
+   wire             op_a_snan;
    wire             op_a_inf;
    wire             op_a_zero;
    unpack #(
@@ -38,6 +44,7 @@ module ffma #(
       .data_i(op_a),
 
       .nan     (op_a_nan),
+      .snan    (op_a_snan),
       .infinite(op_a_inf),
       .zero    (op_a_zero),
 
@@ -50,6 +57,7 @@ module ffma #(
    wire [EXP_W-1:0] op_b_exp;
    wire [MAN_W-1:0] op_b_man;
    wire             op_b_nan;
+   wire             op_b_snan;
    wire             op_b_inf;
    wire             op_b_zero;
    unpack #(
@@ -59,6 +67,7 @@ module ffma #(
       .data_i(op_b),
 
       .nan     (op_b_nan),
+      .snan    (op_b_snan),
       .infinite(op_b_inf),
       .zero    (op_b_zero),
 
@@ -71,6 +80,7 @@ module ffma #(
    wire [EXP_W-1:0] op_c_exp;
    wire [MAN_W-1:0] op_c_man;
    wire             op_c_nan;
+   wire             op_c_snan;
    wire             op_c_inf;
    wire             op_c_zero;
    unpack #(
@@ -80,6 +90,7 @@ module ffma #(
       .data_i(op_c),
 
       .nan     (op_c_nan),
+      .snan    (op_c_snan),
       .infinite(op_c_inf),
       .zero    (op_c_zero),
 
@@ -144,6 +155,23 @@ module ffma #(
    end
    wire [2:0] pack_rnd_mode = rnd_pipe[3*RND_DLY-1-:3];
 
+   // Invalid operation, delayed with the rounding mode and then with pack's register
+   wire       p_nan = op_a_nan | op_b_nan;
+   wire       inf_zero = (op_a_inf & op_b_zero) | (op_a_zero & op_b_inf);
+   wire       p_inf = (op_a_inf | op_b_inf) & ~p_nan & ~inf_zero;
+   wire       invalid = op_a_snan | op_b_snan | op_c_snan | inf_zero |
+                        (p_inf & op_c_inf & (op_a_sign ^ op_b_sign ^ op_c_sign));
+   reg  [RND_DLY:0] nv_pipe;
+   always @(posedge clk, posedge rst) begin
+      if (rst) begin
+         nv_pipe <= {(RND_DLY + 1) {1'b0}};
+      end else begin
+         nv_pipe <= {nv_pipe[RND_DLY-1:0], invalid};
+      end
+   end
+   wire [2:0] exc;
+   assign flags = {nv_pipe[RND_DLY], 1'b0, exc};
+
    pack #(
       .DATA_W(DATA_W),
       .EXP_W (EXP_W),
@@ -161,7 +189,8 @@ module ffma #(
       .exp_i (fma_exp),
       .man_i (fma_man),
 
-      .data_o(res)
+      .data_o(res),
+      .exc_o (exc)
    );
 
 endmodule

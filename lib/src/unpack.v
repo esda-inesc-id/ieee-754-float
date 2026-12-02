@@ -11,6 +11,8 @@ module unpack #(
    input [DATA_W-1:0] data_i,
 
    output nan,
+   // a signaling NaN (IEEE: the top fraction bit clear); the other formats have none
+   output snan,
    output infinite,
    output zero,
 
@@ -31,12 +33,15 @@ module unpack #(
    generate
       if (SPECIAL == 0) begin : gen_ieee
          assign nan      = exp_ones & frac_nz;
+         assign snan     = exp_ones & frac_nz & ~fraction[F_W-1];
          assign infinite = exp_ones & ~frac_nz;
       end else if (SPECIAL == 1) begin : gen_fn
          assign nan      = exp_ones & (&fraction);
+         assign snan     = 1'b0;
          assign infinite = 1'b0;
       end else begin : gen_finite
          assign nan      = 1'b0;
+         assign snan     = 1'b0;
          assign infinite = 1'b0;
       end
    endgenerate
