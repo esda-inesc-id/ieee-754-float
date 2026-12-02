@@ -219,9 +219,12 @@ module fcvt #(
       end else begin : gen_f_exact
          assign i_lsb = 1'b0;
          assign i_grs = 3'b000;
-         // zero-extended, then shifted to the top (no replication: F_W - INT_W + 1 may be 0)
-         wire [F_W-1:0] i_frac_x = i_sig2[INT_W-2:0];
-         assign to_float = {i_neg2, i_exp2, i_frac_x << (F_W - INT_W + 1)};
+         // padded below with F_W - INT_W + 1 zeros, when there are any
+         if (F_W > INT_W - 1) begin : gen_pad
+            assign to_float = {i_neg2, i_exp2, i_sig2[INT_W-2:0], {(F_W - INT_W + 1) {1'b0}}};
+         end else begin : gen_full
+            assign to_float = {i_neg2, i_exp2, i_sig2[INT_W-2:0]};
+         end
       end
    endgenerate
 
@@ -238,9 +241,17 @@ module fcvt #(
    wire [INT_W-1:0] to_integer = invalid ? int_sat :
                                 f_neg2 ? -f_mag[INT_W-1:0] : f_mag[INT_W-1:0];
 
-   // zero-extended to W by the assignments (W may equal INT_W or DATA_W)
-   wire [W-1:0] int_res = to_integer;
-   wire [W-1:0] float_res = to_float;
+   // the result, the narrower one zero-extended to W (no replication when the widths match)
+   wire [W-1:0] res_d;
+   generate
+      if (DATA_W > INT_W) begin : gen_res_float_w
+         assign res_d = to_int ? {{(W - INT_W) {1'b0}}, to_integer} : to_float;
+      end else if (INT_W > DATA_W) begin : gen_res_int_w
+         assign res_d = to_int ? to_integer : {{(W - DATA_W) {1'b0}}, to_float};
+      end else begin : gen_res_same_w
+         assign res_d = to_int ? to_integer : to_float;
+      end
+   endgenerate
 
    always @(posedge clk, posedge rst) begin
       if (rst) begin
@@ -249,7 +260,7 @@ module fcvt #(
          flags  <= 5'd0;
       end else begin
          valid3 <= valid2;
-         res    <= to_int ? int_res : float_res;
+         res    <= res_d;
          flags  <= to_int ? {invalid, 3'b000, inexact & ~invalid} : {4'b0000, inexact};
       end
    end
