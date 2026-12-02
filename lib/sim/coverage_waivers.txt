@@ -1,0 +1,6 @@
+# Coverage waivers (lib/sim/coverage.py): only logic that some configuration needs but that
+# is proven unreachable in the configuration tested; unreachable logic otherwise is removed
+# and reachable logic gets a test. Each line carries its proof; a waived point that is hit
+# fails the report. Format:
+#   <units> <file> <signal regex> <bits> <proof>
+# Empty: every line and every toggle of every unit is covered.
