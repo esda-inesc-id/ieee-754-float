@@ -108,10 +108,13 @@ jobs:
     timeout-minutes: 30
     steps:
       - *checkout_step
-      - name: install TeX Live
-        run: >
-          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends
-          latexmk texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended
-          texlive-pictures
+      # install.sh's TeX Live step, with the downloaded packages cached
+      - name: TeX Live package cache
+        uses: actions/cache@v4
+        with:
+          path: ~/apt-archives
+          key: texlive-${{ runner.os }}-${{ hashFiles('install.sh') }}
+      - name: install TeX Live (install.sh --only-doc)
+        run: APT_ARCHIVES=$HOME/apt-archives ./install.sh --only-doc
       - name: user guide
         run: make doc

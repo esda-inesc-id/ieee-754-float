@@ -11,8 +11,11 @@
 # Usage: ./install.sh [options]
 #
 # Options:
-#   --no-doc  Skip TeX Live (about 1 GB).
+#   --no-doc    Skip TeX Live (about 1 GB).
+#   --only-doc  Install TeX Live only (the user guide; used by CI).
 #   -h, --help
+#
+# APT_ARCHIVES=dir keeps the downloaded packages in dir (CI caches it).
 #             Show this help and exit.
 #
 set -euo pipefail
@@ -28,10 +31,14 @@ PREFIX=${PREFIX:-$HOME/.local}
 # Arguments
 #------------------------------------------------------------
 INSTALL_DOC=1
+ONLY_DOC=0
 for arg in "$@"; do
     case "$arg" in
     --no-doc)
         INSTALL_DOC=0
+        ;;
+    --only-doc)
+        ONLY_DOC=1
         ;;
     -h | --help)
         sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'
@@ -59,7 +66,19 @@ trap 'rm -rf "${TMP_DIRS[@]}"' EXIT
 #------------------------------------------------------------
 echo "==> Installing apt packages"
 export DEBIAN_FRONTEND=noninteractive
+APT_OPTS=()
+if [ -n "${APT_ARCHIVES:-}" ]; then
+    mkdir -p "$APT_ARCHIVES/partial"
+    APT_OPTS=(-o "Dir::Cache::Archives=$APT_ARCHIVES")
+fi
 $SUDO apt-get update -qq
+DOC_PKGS=(latexmk texlive-latex-recommended texlive-latex-extra texlive-fonts-recommended
+    texlive-pictures)
+if [ "$ONLY_DOC" -eq 1 ]; then
+    $SUDO apt-get install -y -qq --no-install-recommends "${APT_OPTS[@]}" "${DOC_PKGS[@]}"
+    echo "==> TeX Live installed"
+    exit 0
+fi
 APT_PKGS=(
     build-essential git curl python3 python3-pip python3-venv python3-dev
     iverilog gtkwave
@@ -70,10 +89,9 @@ APT_PKGS=(
     clang llvm
 )
 if [ "$INSTALL_DOC" -eq 1 ]; then
-    APT_PKGS+=(latexmk texlive-latex-recommended texlive-latex-extra
-        texlive-fonts-recommended texlive-pictures)
+    APT_PKGS+=("${DOC_PKGS[@]}")
 fi
-$SUDO apt-get install -y -qq "${APT_PKGS[@]}"
+$SUDO apt-get install -y -qq "${APT_OPTS[@]}" "${APT_PKGS[@]}"
 
 mkdir -p "$PREFIX/bin"
 USER_PATH=$PATH
