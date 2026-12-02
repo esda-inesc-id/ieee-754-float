@@ -28,7 +28,9 @@ rounds it and forms the result, as Figure~\ref{fig:fdivsqrt} shows.
 
 \begin{itemize}
 \item Iterative division and square root, with latencies of $N+4$ and $N+1$ clock
-  cycles, $N=\lfloor(\mathtt{MAN\_W}+5)/2\rfloor$: 18 and 15 for binary32.
+  cycles, $N=\lfloor(\mathtt{MAN\_W}+5)/2\rfloor$, at least 5: 18 and 15 for binary32.
+  \texttt{MAN\_W} (with the hidden bit) is at least 4, and at least 9 with the square
+  root.
 \item One operation at a time.
 \item Subnormal operands and results.
 \item The five rounding modes of Table~\ref{tab:rnd_mode}.

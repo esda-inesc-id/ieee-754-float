@@ -21,7 +21,9 @@
 // sticky bit.
 //
 // Latency: N + 1 clock cycles for a division, N - 2 for a square root, with N = (MAN_W + 5) / 2
-// iterations (14 for binary32), then norm and the rounding in pack.
+// iterations (14 for binary32), at least 5 (the estimate reads 9 bits of each residual word,
+// down to bit FR - 8 >= 3), then norm and the rounding in pack. MAN_W is at least 4 (the
+// divisor's 3 bits after its leading one), and at least 9 with SQRT (the table of S[3]).
 module fdivsqrt_core #(
    parameter EXP_W = 8,
    parameter MAN_W = 24,
@@ -70,9 +72,18 @@ module fdivsqrt_core #(
 );
 
    localparam BIAS = 2 ** (EXP_W - 1) - 1;
-   localparam N = (MAN_W + 5) / 2;
+   localparam N = MAN_W < 5 ? 5 : (MAN_W + 5) / 2;
    localparam FR = 2 * N + 1;
    localparam LZ_W = $clog2(MAN_W + 1);
+
+   generate
+      if (MAN_W < 4) begin : gen_man_w_below_4
+         fdivsqrt_core_MAN_W_below_4_is_unsupported error_man_w ();
+      end
+      if (SQRT && MAN_W < 9) begin : gen_sqrt_man_w_below_9
+         fdivsqrt_core_SQRT_needs_MAN_W_of_9_or_more error_man_w ();
+      end
+   endgenerate
 
 
 
