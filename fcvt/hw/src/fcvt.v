@@ -219,7 +219,9 @@ module fcvt #(
       end else begin : gen_f_exact
          assign i_lsb = 1'b0;
          assign i_grs = 3'b000;
-         assign to_float = {i_neg2, i_exp2, i_sig2[INT_W-2:0], {(F_W - INT_W + 1) {1'b0}}};
+         // zero-extended, then shifted to the top (no replication: F_W - INT_W + 1 may be 0)
+         wire [F_W-1:0] i_frac_x = i_sig2[INT_W-2:0];
+         assign to_float = {i_neg2, i_exp2, i_frac_x << (F_W - INT_W + 1)};
       end
    endgenerate
 
@@ -236,6 +238,10 @@ module fcvt #(
    wire [INT_W-1:0] to_integer = invalid ? int_sat :
                                 f_neg2 ? -f_mag[INT_W-1:0] : f_mag[INT_W-1:0];
 
+   // zero-extended to W by the assignments (W may equal INT_W or DATA_W)
+   wire [W-1:0] int_res = to_integer;
+   wire [W-1:0] float_res = to_float;
+
    always @(posedge clk, posedge rst) begin
       if (rst) begin
          valid3 <= 1'b0;
@@ -243,7 +249,7 @@ module fcvt #(
          flags  <= 5'd0;
       end else begin
          valid3 <= valid2;
-         res    <= to_int ? {{(W - INT_W) {1'b0}}, to_integer} : {{(W - DATA_W) {1'b0}}, to_float};
+         res    <= to_int ? int_res : float_res;
          flags  <= to_int ? {invalid, 3'b000, inexact & ~invalid} : {4'b0000, inexact};
       end
    end
