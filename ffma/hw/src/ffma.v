@@ -38,8 +38,10 @@ module ffma #(
    wire             op_a_inf;
    wire             op_a_zero;
    unpack #(
-      .DATA_W(DATA_W),
-      .EXP_W (EXP_W)
+      .DATA_W (DATA_W),
+      .EXP_W  (EXP_W),
+      .MAN_W  (DATA_W - EXP_W),
+      .SPECIAL(0)
    ) unpack0 (
       .data_i(op_a),
 
@@ -61,8 +63,10 @@ module ffma #(
    wire             op_b_inf;
    wire             op_b_zero;
    unpack #(
-      .DATA_W(DATA_W),
-      .EXP_W (EXP_W)
+      .DATA_W (DATA_W),
+      .EXP_W  (EXP_W),
+      .MAN_W  (DATA_W - EXP_W),
+      .SPECIAL(0)
    ) unpack1 (
       .data_i(op_b),
 
@@ -84,8 +88,10 @@ module ffma #(
    wire             op_c_inf;
    wire             op_c_zero;
    unpack #(
-      .DATA_W(DATA_W),
-      .EXP_W (EXP_W)
+      .DATA_W (DATA_W),
+      .EXP_W  (EXP_W),
+      .MAN_W  (DATA_W - EXP_W),
+      .SPECIAL(0)
    ) unpack2 (
       .data_i(op_c),
 
@@ -106,8 +112,9 @@ module ffma #(
    wire [MAN_W+EXTRA-1:0] fma_man;
    wire [          2:0] fma_res_special;
    ffma_core #(
-      .EXP_W(EXP_W),
-      .MAN_W(DATA_W - EXP_W)
+      .EXP_W     (EXP_W),
+      .MAN_W     (DATA_W - EXP_W),
+      .SUBNORMALS(1)
    ) fma0 (
       .clk(clk),
       .rst(rst),
@@ -173,9 +180,16 @@ module ffma #(
    assign flags = {nv_pipe[RND_DLY], 1'b0, exc};
 
    pack #(
-      .DATA_W(DATA_W),
-      .EXP_W (EXP_W),
-      .INV   (1)
+      .DATA_W (DATA_W),
+      .EXP_W  (EXP_W),
+      .INV    (1),
+      .MAN_W  (DATA_W - EXP_W),
+      .NORM   (0),
+      .IN_W   (2 * (DATA_W - EXP_W)),
+      .RSHIFT (1),
+      .LZC_W  ((2 * (DATA_W - EXP_W))),
+      .EXP_I_W(EXP_W + 1),
+      .SPECIAL(0)
    ) pack0 (
       .clk(clk),
       .rst(rst),

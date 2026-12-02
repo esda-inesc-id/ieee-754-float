@@ -49,7 +49,7 @@ CFG+=TF_DUT=$(CORE)
 TF_RND?=0
 CFG+=TF_RND=$(TF_RND)
 # divisions are iterative: each one first restarts a dummy division
-ifeq ($(TF_OP),div)
+ifneq ($(filter div sqrt,$(TF_OP)),)
 CFG+=TF_RESTART
 endif
 CFG+=TF_DATA_W=$(TF_DATA_W_$(TF_FMT)) TF_EXP_W=$(TF_EXP_W_$(TF_FMT))
@@ -57,8 +57,15 @@ ifeq ($(TF_OP),mulAdd)
 CFG+=TF_3OP
 endif
 # conversions: one operand; an integer result has no NaN
-ifneq ($(filter i32_to ui32_to to_i32 to_ui32,$(TF_OP)),)
+ifneq ($(filter i32_to ui32_to to_i32 to_ui32 sqrt,$(TF_OP)),)
 CFG+=TF_1OP
+endif
+# fdivsqrt: its sqrt input; fcvt has no op_b
+ifeq ($(CORE),fdivsqrt)
+CFG+=TF_SQRT=$(if $(filter sqrt,$(TF_OP)),1,0)
+endif
+ifeq ($(CORE),fcvt)
+CFG+=TF_NO_B
 endif
 ifneq ($(filter to_i32 to_ui32,$(TF_OP)),)
 CFG+=TF_INT_RES
@@ -68,7 +75,7 @@ ifeq ($(CORE),ffma)
 CFG+=TF_FMA
 endif
 # the units with IEEE 754 exception flags; TF_FLAGS=1 compares them with the vectors'
-FLAGS_CORES=ffma fcvt
+FLAGS_CORES=ffma fcvt fdivsqrt
 ifeq ($(TF_FLAGS)$(filter $(CORE),$(FLAGS_CORES)),1$(CORE))
 CFG+=TF_FLAGS
 endif

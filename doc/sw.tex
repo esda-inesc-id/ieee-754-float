@@ -54,9 +54,10 @@ always round to nearest, ties to even.
 \sig{IEEE754\_DATA\_W} (default 32) and \sig{IEEE754\_EXP\_W} (default 8).
 \sig{Ieee754} holds one encoding, converts from and to the arithmetic types, and
 has arithmetic and comparison operators. Addition, subtraction, multiplication and
-division run on the model. The math functions \sig{sqrt}, \sig{exp}, \sig{log} and
-\sig{fabs} come from the bit-accurate library \file{c/ieee754\_math}, built only on the
-model operations, with errors under 1 ulp.
+division run on the model, and so does \sig{sqrt}, as \sig{fdivsqrt}: correctly rounded,
+in the current mode. The math functions \sig{exp}, \sig{log} and \sig{fabs} come from
+the bit-accurate library \file{c/ieee754\_math}, built only on the model operations, with
+errors under 1 ulp.
 \sig{Ieee754Mac} is the streaming \sig{fmac}, with the methods \sig{push} and
 \sig{result}. An \sig{Ieee754Rounding} object sets the rounding mode for its scope
 and restores the previous mode.
@@ -112,7 +113,7 @@ checks that the units sample \sig{rnd\_mode} with the right operation.
 \end{threetable}
 
 The check runs the \sig{fpu} and \sig{fmac} RTL. \sig{fadd}, \sig{fmul} and
-\sig{fdiv} use the same \sig{fadd\_core}, \sig{fmul\_core} and \sig{fdiv\_core} datapaths, and are not
+\sig{fdivsqrt} use the same \sig{fadd\_core}, \sig{fmul\_core} and \sig{fdivsqrt\_core} datapaths, and are not
 simulated by the check.
 
 \section{Example Applications}

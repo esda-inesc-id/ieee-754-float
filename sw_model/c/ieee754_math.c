@@ -162,33 +162,6 @@ uint64_t ieee754_fabs(uint64_t a, int data_w, int exp_w) {
   return a & ~f.sign;
 }
 
-static uint64_t sqrt_rne(uint64_t a, int data_w, int exp_w) {
-  fmt f = make_fmt(data_w, exp_w);
-  uint64_t mag = a & ~f.sign;
-  if (is_special(&f, a) && (a & f.frac)) return nan_bits(&f);
-  if (mag == 0) return a;
-  if (a & f.sign) return nan_bits(&f);
-  if (is_special(&f, a)) return a;
-
-  // a = m * 2**e with m in [1, 4) and e even
-  uint64_t m;
-  int e;
-  split(&f, a, &m, &e);
-  if (e & 1) {
-    m = with_exp(&f, m, 1);
-    e -= 1;
-  }
-
-  // Halving the encoding offset from 1.0 gives sqrt(m) within 2**-4; each Newton step
-  // doubles the correct bits.
-  uint64_t y = (m + pow2(&f, 0)) >> 1;
-  uint64_t half = pow2(&f, -1);
-  for (int bits = 4; bits < f.p + 2; bits = 2 * bits + 1) {
-    y = mul(&f, half, add(&f, y, dvd(&f, m, y)));
-  }
-  return scale(&f, y, e / 2);
-}
-
 static uint64_t exp_rne(uint64_t a, int data_w, int exp_w) {
   fmt f = make_fmt(data_w, exp_w);
   int negative = (a & f.sign) != 0;
@@ -268,6 +241,5 @@ static uint64_t log_rne(uint64_t a, int data_w, int exp_w) {
     return res;                                              \
   }
 
-IEEE754_MATH_RNE(sqrt)
 IEEE754_MATH_RNE(exp)
 IEEE754_MATH_RNE(log)

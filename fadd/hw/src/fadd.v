@@ -30,8 +30,10 @@ module fadd #(
    wire             op_a_inf;
    wire             op_a_zero;
    unpack #(
-      .DATA_W(DATA_W),
-      .EXP_W (EXP_W)
+      .DATA_W (DATA_W),
+      .EXP_W  (EXP_W),
+      .MAN_W  (DATA_W - EXP_W),
+      .SPECIAL(0)
    ) unpack0 (
       .data_i(op_a),
 
@@ -51,8 +53,10 @@ module fadd #(
    wire             op_b_inf;
    wire             op_b_zero;
    unpack #(
-      .DATA_W(DATA_W),
-      .EXP_W (EXP_W)
+      .DATA_W (DATA_W),
+      .EXP_W  (EXP_W),
+      .MAN_W  (DATA_W - EXP_W),
+      .SPECIAL(0)
    ) unpack1 (
       .data_i(op_b),
 
@@ -115,11 +119,16 @@ module fadd #(
    wire [2:0] pack_rnd_mode = rnd_pipe[3*RND_DLY-1-:3];
 
    pack #(
-      .DATA_W(DATA_W),
-      .EXP_W (EXP_W),
-      .NORM  (1),
-      .IN_W  (MAN_W + EXTRA + 1),
-      .RSHIFT(0)
+      .DATA_W (DATA_W),
+      .EXP_W  (EXP_W),
+      .NORM   (1),
+      .IN_W   (MAN_W + EXTRA + 1),
+      .RSHIFT (0),
+      .MAN_W  (DATA_W - EXP_W),
+      .LZC_W  ((MAN_W + EXTRA + 1)),
+      .EXP_I_W(EXP_W + 1),
+      .INV    (0),
+      .SPECIAL(0)
    ) pack0 (
       .clk(clk),
       .rst(rst),

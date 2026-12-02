@@ -391,6 +391,46 @@ uint64_t ieee754_to_int(uint64_t a, int is_unsigned, int int_w, int data_w, int 
   return (uint64_t)(neg ? (0 - mag) : mag) & imask;
 }
 
+static u128 isqrt_u128(u128 v, int *rem_nz) {
+  u128 r = 0, bit = (u128)1 << 126;
+  u128 v0 = v;
+  while (bit > v) bit >>= 2;
+  while (bit) {
+    if (v >= r + bit) {
+      v -= r + bit;
+      r = (r >> 1) + bit;
+    } else {
+      r >>= 1;
+    }
+    bit >>= 2;
+  }
+  *rem_nz = r * r != v0;
+  return r;
+}
+
+uint64_t ieee754_sqrt(uint64_t a, int data_w, int exp_w) {
+  if (!ieee754_format_ok(data_w, exp_w)) return 0;
+  format f = make_format(data_w, exp_w);
+  unpacked u = unpack(&f, a);
+  if (u.snan || (u.sign && !u.zero && !u.nan)) exception_flags |= IEEE754_NV;
+  if (u.nan || (u.sign && !u.zero)) return nan_bits(&f);
+  if (u.inf) return inf_bits(&f, 0);
+  if (u.zero) return (u128)u.sign << (data_w - 1);
+  // normalized significand m in [1,2), units 2^-(man_w-1), and unbiased exponent e
+  uint32_t lz = count_leading(u.man, f.man_w, 0);
+  u128 man = u.man << lz;
+  int e = (int)u.exp - (int)lz - f.bias;
+  int odd = e & 1;  // m' = m 2^odd in [1,4), root sqrt(m') 2^((e - odd)/2)
+  // root to T = man_w + 2 fraction bits: isqrt(m' 2^(2T)), m' 2^(2T) = man << (2T - man_w + 1 + odd)
+  int t = f.man_w + 2;
+  int rem_nz;
+  u128 r = isqrt_u128(man << (2 * t - f.man_w + 1 + odd), &rem_nz);
+  // r in [2^T, 2^(T+1)): the significand, guard and round, and the sticky bit
+  u128 man_i = (r & ~(u128)1) | (u128)((r & 1) | (u128)rem_nz);
+  uint32_t exp_i = (uint32_t)((e - odd) / 2 + f.bias);
+  return pack(&f, rounding_mode, 0, 1, 0, exp_i, man_i);
+}
+
 int ieee754_format_ok(int data_w, int exp_w) {
   int man_w = data_w - exp_w;
   return data_w <= 64 && exp_w >= 2 && exp_w <= 11 && man_w >= 6 && man_w <= 53;

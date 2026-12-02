@@ -9,13 +9,17 @@ The user guide is `doc/ieee754_float_ug.pdf`.
 |--------|-----------------------------------|--------------------|
 | `fadd` | Addition                          | 5, pipelined       |
 | `fmul` | Multiplication                    | 4, pipelined       |
-| `fdiv` | Division                          | 30, iterative      |
+| `fdivsqrt` | Division, square root        | 18 and 15, iterative (radix-4 SRT) |
 | `fmac` | Sum of a stream of products       | 8, after the last product |
 | `ffma` | Fused multiply-add, a*b + c       | 6, pipelined       |
-| `fpu`  | Add, subtract, multiply, divide   | 5; division 30     |
+| `fcvt` | Integer to float and float to integer conversions | 3, pipelined |
+| `fpu`  | Add, subtract, multiply, divide   | 5; division 18     |
+
+`ffma`, `fdivsqrt` and `fcvt` also output the IEEE 754 exception flags, in RISC-V
+`fflags` order {NV, DZ, OF, UF, NX}.
 
 `sw_model` holds a bit-accurate C model of the units, with C++ types, a Python
-wrapper, a math library built on the model (`sqrt`, `exp`, `log`) and examples.
+wrapper, a math library built on the model (`exp`, `log`) and examples.
 `sw_model/study` holds an accuracy study of `fmac` against FMA chains, separate
 multiply and add, and an exact accumulator (`make -C sw_model fmac-accuracy`,
 needs MPFR).
@@ -32,8 +36,8 @@ installed separately.
 ```bash
 make help                    # list the targets
 make sim CORE=fmul           # run a unit's directed testbench
-make test-smoke CORE=fdiv    # 1,000 TestFloat vectors per operation
-make test-regular CORE=fdiv  # TestFloat level 1
+make test-smoke CORE=fdivsqrt    # 1,000 TestFloat vectors per operation
+make test-regular CORE=fdivsqrt  # TestFloat level 1
 make test-full CORE=fmac     # smoke, then regular with all 6.1M mulAdd vectors
 make coverage CORE=fmac      # regular tests in Verilator, with a coverage report
 make test                    # smoke, then regular; all units without CORE

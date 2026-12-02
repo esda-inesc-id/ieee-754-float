@@ -1,6 +1,6 @@
 // Command-line driver of the C model, reading vectors from stdin.
 //
-// model_run tf <add|sub|mul|div|mulAdd|i32_to|ui32_to|to_i32|to_ui32> <data_w> <exp_w> [rnd]
+// model_run tf <add|sub|mul|div|sqrt|mulAdd|i32_to|ui32_to|to_i32|to_ui32> <data_w> <exp_w> [rnd]
 //                                                     compares with TestFloat vectors;
 //                                                     mulAdd runs ieee754_fma, the others
 //                                                     the conversions with 32-bit integers
@@ -57,8 +57,10 @@ static int run_testfloat(const char *name, int data_w, int exp_w) {
   int cvt = -1;
   for (int i = 0; i < 4; i++)
     if (!strcmp(name, cvts[i])) cvt = i;
-  if (!op && !mul_add && cvt < 0) return 2;
-  int fields = mul_add ? 5 : cvt >= 0 ? 3 : 4;
+  if (!op && !mul_add && cvt < 0 && strcmp(name, "sqrt")) return 2;
+  int sqrt_op = !strcmp(name, "sqrt");
+  if (sqrt_op) op = NULL;
+  int fields = mul_add ? 5 : cvt >= 0 || sqrt_op ? 3 : 4;
 
   char line[256];
   uint64_t vectors = 0, mismatches = 0;
@@ -72,6 +74,8 @@ static int run_testfloat(const char *name, int data_w, int exp_w) {
     ieee754_clear_flags();
     if (mul_add) {
       res = ieee754_fma(v[0], v[1], v[2], data_w, exp_w);
+    } else if (sqrt_op) {
+      res = ieee754_sqrt(v[0], data_w, exp_w);
     } else if (cvt >= 0) {
       res = cvt < 2 ? ieee754_from_int(v[0], cvt & 1, 32, data_w, exp_w)
                     : ieee754_to_int(v[0], cvt & 1, 32, data_w, exp_w);

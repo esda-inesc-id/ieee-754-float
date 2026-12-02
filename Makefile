@@ -1,4 +1,4 @@
-# make <target> [CORE=fadd|fmul|fdiv|fmac|ffma|fpu] [SIMULATOR=xezim|icarus|xsim|xcelium|verilator]
+# make <target> [CORE=fadd|fmul|fdivsqrt|fmac|ffma|fcvt|fpu] [SIMULATOR=xezim|icarus|xsim|xcelium|verilator]
 # CADENCE_SERVER (Xcelium, Genus) and VIVADO_SERVER: empty runs locally
 # make run CPROG=<example>|all|ieee754_tests
 # make run PYPROG=<program> [ARGS="<arguments>"]
@@ -76,6 +76,7 @@ test-regular:
 	if [ -n "$(filter fmac,$(CORES))" ]; then $(MAKE_SUB) -C fmac/hw/sim streams CORE=fmac || status=1; fi; \
 	if [ -n "$(filter ffma,$(CORES))" ]; then $(MAKE_SUB) -C ffma/hw/sim model-fma CORE=ffma || status=1; fi; \
 	if [ -n "$(filter fcvt,$(CORES))" ]; then $(MAKE_SUB) -C fcvt/hw/sim model-cvt CORE=fcvt || status=1; fi; \
+	if [ -n "$(filter fdivsqrt,$(CORES))" ]; then $(MAKE_SUB) -C fdivsqrt/hw/sim model-divsqrt CORE=fdivsqrt || status=1; fi; \
 	if [ -n "$(filter fpu,$(CORES))" ]; then $(MAKE_SUB) -C fpu/hw/sim mix CORE=fpu || status=1; fi; \
 	if [ $$status -eq 0 ]; then echo "REGULAR PASSED"; else echo "REGULAR FAILED"; fi; \
 	exit $$status

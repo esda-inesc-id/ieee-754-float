@@ -49,7 +49,7 @@ def rtl_sources(root, unit):
     lib = [os.path.join(root, "lib/src", name) for name in LIB_SRC]
     if unit == "fmac":
         return [os.path.join(root, "fmac/hw/src", name) for name in ("fmac.v", "fmac_core.v", "fmac_core1.v")] + lib
-    files = ["fpu/hw/src/fpu.v", "fadd/hw/src/fadd_core.v", "fmul/hw/src/fmul_core.v", "fdiv/hw/src/fdiv_core.v"]
+    files = ["fpu/hw/src/fpu.v", "fadd/hw/src/fadd_core.v", "fmul/hw/src/fmul_core.v", "fdivsqrt/hw/src/fdivsqrt_core.v"]
     return [os.path.join(root, name) for name in files] + lib
 
 
@@ -109,13 +109,14 @@ def report(name, expected, actual, labels=None):
 
 def check_testfloat(root, tool):
     """Model against TestFloat, results and flags, in every format, operation and mode:
-    level 1, and level 2 for the integer conversions (fcvt), which level 1 tests with a
-    few hundred vectors; mulAdd runs fmac on a*b + c*1.0."""
+    level 1, and level 2 for the square root and the integer conversions (fdivsqrt,
+    fcvt), which level 1 tests with a few hundred vectors; mulAdd runs fmac on
+    a*b + c*1.0."""
     gen = os.path.join(root, TF_GEN)
 
     def run(data_w, exp_w, op, rnd, option):
         name = f"{op}_f{data_w}" if op.endswith("_to") else f"f{data_w}_{op}"
-        level = "2" if op in CVT_OPS else "1"
+        level = "2" if op in CVT_OPS + ["sqrt"] else "1"
         source = subprocess.Popen([gen, "-level", level, "-exact", option, name],
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         result = subprocess.run([tool, "tf", op, str(data_w), str(exp_w), str(rnd)],
@@ -125,7 +126,7 @@ def check_testfloat(root, tool):
         return result
 
     jobs = [(data_w, exp_w, op, rnd, option) for data_w, exp_w in FORMATS
-            for op in OPS + ["mulAdd"] + (CVT_OPS if data_w > 16 else [])
+            for op in OPS + ["sqrt", "mulAdd"] + (CVT_OPS if data_w > 16 else [])
             for rnd, _, option in MODES]
     failed = 0
     with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:

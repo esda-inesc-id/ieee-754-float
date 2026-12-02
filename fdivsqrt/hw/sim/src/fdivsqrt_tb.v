@@ -35,27 +35,29 @@ module fdiv_tb;
 
    `include "functions.vh"
 
-fdiv #(
+fdivsqrt #(
       .DATA_W(DATA_W),
       .EXP_W (EXP_W)
-   ) fdiv0 (
+   ) fdivsqrt0 (
       .clk(clk),
       .rst(rst),
 
       .valid_i(valid_i),
       .valid_o(valid_o),
       .rnd_mode(3'd0),
+      .sqrt    (1'b0),
 
       .op_a(op_a_),
       .op_b(op_b_),
 
-      .res(res_)
+      .res(res_),
+      .flags()
    );
 
    initial begin
 
 `ifdef VCD
-      $dumpfile("fdiv.vcd");
+      $dumpfile("fdivsqrt.vcd");
       $dumpvars();
 `endif
 

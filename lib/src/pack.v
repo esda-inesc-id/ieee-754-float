@@ -5,7 +5,7 @@ module pack #(
    parameter EXP_W  = 8,
    parameter MAN_W  = DATA_W - EXP_W,
    // 1: the input is normalized first, in a pipeline stage of its own (norm.v), for
-   // the cores that leave it unnormalized (fadd, fmul, fdiv); 0: the input is normalized
+   // the cores that leave it unnormalized (fadd, fmul, fdivsqrt); 0: the input is normalized
    // (ffma, fmac)
    parameter NORM   = 0,
    // NORM=1: norm's mantissa input width (top bit of weight 2), right shift to a
@@ -106,10 +106,10 @@ module pack #(
    wire             round;
    wire             overflow, underflow, inexact;
    round #(
-      .DATA_W(MAN_W),
-      .EXP_W (EXP_W),
+      .DATA_W (MAN_W),
+      .EXP_W  (EXP_W),
       .EXP_I_W(R_EXP_W),
-      .INV   (INV),
+      .INV    (INV),
       .SPECIAL(SPECIAL)
    ) round0 (
       .exponent_i(r_exp),

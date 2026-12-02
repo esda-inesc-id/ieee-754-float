@@ -6,9 +6,10 @@
 // vectors are written to fails.tv, with the unit's result (and flags) last.
 
 // The run configuration (TF_DUT, TF_DATA_W, TF_EXP_W, TF_RND, TF_FUNCT, TF_1OP, TF_3OP,
-// TF_FMA, TF_INT_RES, TF_FLAGS, TF_RESTART) comes from sim_config.vh, written by the make
-// flow. TF_FUNCT drives the unit's funct (fpu, fcvt); TF_1OP is a one-operand operation (a
-// conversion), and TF_INT_RES an integer result, which no NaN matches. With TF_3OP a
+// TF_FMA, TF_INT_RES, TF_FLAGS, TF_RESTART, TF_SQRT, TF_NO_B) comes from sim_config.vh,
+// written by the make flow. TF_FUNCT drives the unit's funct (fpu, fcvt), TF_SQRT fdivsqrt's
+// sqrt; TF_1OP is a one-operand operation (a conversion, a square root), TF_NO_B a unit
+// without op_b, and TF_INT_RES an integer result, which no NaN matches. With TF_3OP a
 // unit computes a*b + c as the stream a*b, c*1.0 (fmac), or with TF_FMA in one
 // operation (ffma)
 `include "sim_config.vh"
@@ -36,6 +37,11 @@ module testfloat_tb;
    localparam [1:0] FUNCT = `TF_FUNCT;
    wire [1:0] funct = valid_i ? FUNCT : ~FUNCT;
 `endif
+`ifdef TF_SQRT
+   // fdivsqrt's operation, likewise; the abandoned dummy operation is the other one
+   localparam SQ = `TF_SQRT;
+   wire sqrt = (valid_i & ~dummy) ? SQ : ~SQ;
+`endif
    wire        valid_o;
    reg  [DATA_W-1:0] op_a = 0;
    reg  [DATA_W-1:0] op_b = 0;
@@ -56,8 +62,11 @@ module testfloat_tb;
       .funct  (funct),
 `endif
       .op_a   (op_a),
-`ifndef TF_1OP
+`ifndef TF_NO_B
       .op_b   (op_b),
+`endif
+`ifdef TF_SQRT
+      .sqrt   (sqrt),
 `endif
 `ifdef TF_FMA
       .op_c   (op_c),

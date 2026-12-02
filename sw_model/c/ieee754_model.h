@@ -72,6 +72,10 @@ uint64_t ieee754_sub(uint64_t a, uint64_t b, int data_w, int exp_w);
 uint64_t ieee754_mul(uint64_t a, uint64_t b, int data_w, int exp_w);
 uint64_t ieee754_div(uint64_t a, uint64_t b, int data_w, int exp_w);
 
+// fdivsqrt's square root, correctly rounded; the root of a negative number is NaN (NV),
+// that of -0 is -0.
+uint64_t ieee754_sqrt(uint64_t a, int data_w, int exp_w);
+
 // ffma: a*b + c, rounded once. Returns 0 for an unsupported format.
 uint64_t ieee754_fma(uint64_t a, uint64_t b, uint64_t c, int data_w, int exp_w);
 ieee754_u128 ieee754_fma_w(ieee754_u128 a, ieee754_u128 b, ieee754_u128 c, int data_w, int exp_w);

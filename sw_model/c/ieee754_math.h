@@ -19,8 +19,7 @@ extern "C" {
 // |a|: clears the sign bit.
 uint64_t ieee754_fabs(uint64_t a, int data_w, int exp_w);
 
-// Square root; sqrt(-0) is -0 and a negative operand gives NaN.
-uint64_t ieee754_sqrt(uint64_t a, int data_w, int exp_w);
+// The square root is the model's, ieee754_sqrt (fdivsqrt), correctly rounded.
 
 // e**a; overflows to +inf and underflows to +0.
 uint64_t ieee754_exp(uint64_t a, int data_w, int exp_w);

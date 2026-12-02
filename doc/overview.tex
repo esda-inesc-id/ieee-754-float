@@ -9,11 +9,11 @@ their latencies in clock cycles (Section~\ref{sec:protocol}).
 \begin{threetable}{Floating-Point Units}{tab:units}{Unit}{Latency}{Function}{1.6cm}{4.2cm}
 \sig{fadd} & 5 & Addition (Chapter~\ref{ch:fadd}). \\ \hline
 \sig{fmul} & 4 & Multiplication (Chapter~\ref{ch:fmul}). \\ \hline
-\sig{fdiv} & $\mathtt{MAN\_W}+6$ (30 for binary32) & Division (Chapter~\ref{ch:fdiv}). \\ \hline
+\sig{fdivsqrt} & $N+4$ for division, $N+1$ for square root, $N=\lfloor(\mathtt{MAN\_W}+5)/2\rfloor$ (18 and 15 for binary32) & Division and square root (Chapter~\ref{ch:fdivsqrt}). \\ \hline
 \sig{fmac} & 8, from the last product & Sum of a stream of products (Chapter~\ref{ch:fmac}). \\ \hline
 \sig{ffma} & 6 & Fused multiply-add, $a\cdot b+c$ (Chapter~\ref{ch:ffma}). \\ \hline
 \sig{fcvt} & 3 & Conversions between integers and floats (Chapter~\ref{ch:fcvt}). \\ \hline
-\sig{fpu} & 5 for addition, subtraction and multiplication; as \sig{fdiv} for division & Addition, subtraction, multiplication and division (Chapter~\ref{ch:fpu}). \\
+\sig{fpu} & 5 for addition, subtraction and multiplication; as \sig{fdivsqrt} for division & Addition, subtraction, multiplication and division (Chapter~\ref{ch:fpu}). \\
 \end{threetable}
 
 The units share the modules described in Chapter~\ref{ch:lib}. The remaining
@@ -152,11 +152,11 @@ files needed to compile each unit, as in its \file{hw/hw.mk}.
 \begin{twotable}{Source Files of Each Unit}{tab:files}{Unit}{Files}{1.6cm}
 \sig{fadd} & \file{fadd/hw/src/fadd.v}, \file{fadd/hw/src/fadd\_core.v}, and the \file{lib/src} files \file{unpack.v}, \file{cls.v}, \file{norm.v}, \file{round.v}, \file{pack.v} \\ \hline
 \sig{fmul} & \file{fmul/hw/src/fmul.v}, \file{fmul/hw/src/fmul\_core.v}, and the same \file{lib/src} files \\ \hline
-\sig{fdiv} & \file{fdiv/hw/src/fdiv.v}, \file{fdiv/hw/src/fdiv\_core.v}, and the same \file{lib/src} files \\ \hline
+\sig{fdivsqrt} & \file{fdivsqrt/hw/src/fdivsqrt.v}, \file{fdivsqrt/hw/src/fdivsqrt\_core.v}, and the same \file{lib/src} files \\ \hline
 \sig{fmac} & \file{fmac/hw/src/fmac.v}, \file{fmac/hw/src/fmac\_core.v}, and the \file{lib/src} files \\ \hline
 \sig{ffma} & \file{ffma/hw/src/ffma.v}, \file{ffma/hw/src/ffma\_core.v}, and the \file{lib/src} files \\ \hline
 \sig{fcvt} & \file{fcvt/hw/src/fcvt.v}, and the \file{lib/src} files \file{unpack.v} and \file{cls.v} \\ \hline
-\sig{fpu} & \file{fpu/hw/src/fpu.v}, \file{fadd/hw/src/fadd\_core.v}, \file{fmul/hw/src/fmul\_core.v}, \file{fdiv/hw/src/fdiv\_core.v}, and the same \file{lib/src} files as \sig{fadd} \\
+\sig{fpu} & \file{fpu/hw/src/fpu.v}, \file{fadd/hw/src/fadd\_core.v}, \file{fmul/hw/src/fmul\_core.v}, \file{fdivsqrt/hw/src/fdivsqrt\_core.v}, and the same \file{lib/src} files as \sig{fadd} \\
 \end{twotable}
 
 Each unit directory also has \file{hw/sim} (Chapter~\ref{ch:sim}), \file{hw/fpga}

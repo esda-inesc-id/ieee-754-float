@@ -99,6 +99,13 @@ FMA_VECTORS:=$(BUILD_DIR)/fma_vectors
 $(FMA_VECTORS): tests/fma_vectors.c $(MODEL_OBJ) $(MODEL_HDR)
 	$(CC) $(CFLAGS) tests/fma_vectors.c $(MODEL_OBJ) -lm -o $@
 
+DIVSQRT_VECTORS:=$(BUILD_DIR)/divsqrt_vectors
+
+# random division and square root vectors, and every binary16 root, for the RTL testbench
+# (fdivsqrt/hw/sim model-divsqrt)
+$(DIVSQRT_VECTORS): tests/divsqrt_vectors.c $(MODEL_OBJ) $(MODEL_HDR)
+	$(CC) $(CFLAGS) tests/divsqrt_vectors.c $(MODEL_OBJ) -lm -o $@
+
 CVT_VECTORS:=$(BUILD_DIR)/cvt_vectors
 
 # random integer conversion vectors for the RTL testbench (fcvt/hw/sim model-cvt)

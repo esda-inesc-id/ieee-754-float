@@ -39,7 +39,8 @@ module fmac #(
    unpack #(
       .DATA_W (DATA_W),
       .EXP_W  (EXP_W),
-      .SPECIAL(SPECIAL)
+      .SPECIAL(SPECIAL),
+      .MAN_W  (DATA_W - EXP_W)
    ) unpack0 (
       .data_i(op_a),
 
@@ -61,7 +62,8 @@ module fmac #(
    unpack #(
       .DATA_W (DATA_W),
       .EXP_W  (EXP_W),
-      .SPECIAL(SPECIAL)
+      .SPECIAL(SPECIAL),
+      .MAN_W  (DATA_W - EXP_W)
    ) unpack1 (
       .data_i(op_b),
 
@@ -91,10 +93,11 @@ module fmac #(
    generate
       if (LOOP1) begin : gen_loop1
          fmac_core1 #(
-            .EXP_W   (EXP_W),
-            .MAN_W   (MAN_W),
-            .LGUARD_W(LGUARD_W),
-            .RGUARD_W(RGUARD_W)
+            .EXP_W     (EXP_W),
+            .MAN_W     (MAN_W),
+            .LGUARD_W  (LGUARD_W),
+            .RGUARD_W  (RGUARD_W),
+            .SUBNORMALS(1)
          ) mac0 (
             .clk(clk),
             .rst(rst),
@@ -123,11 +126,12 @@ module fmac #(
          );
       end else begin : gen_pipe
          fmac_core #(
-            .EXP_W   (EXP_W),
-            .MAN_W   (MAN_W),
-            .LGUARD_W(LGUARD_W),
-            .RGUARD_W(RGUARD_W),
-            .STEP    (STEP)
+            .EXP_W     (EXP_W),
+            .MAN_W     (MAN_W),
+            .LGUARD_W  (LGUARD_W),
+            .RGUARD_W  (RGUARD_W),
+            .STEP      (STEP),
+            .SUBNORMALS(1)
          ) mac0 (
             .clk(clk),
             .rst(rst),
@@ -182,10 +186,16 @@ module fmac #(
    wire [2:0] pack_rnd_mode = rnd_pipe[3*RND_DLY-1-:3];
 
    pack #(
-      .DATA_W(DATA_W),
+      .DATA_W (DATA_W),
       .EXP_W  (EXP_W),
       .INV    (1),
-      .SPECIAL(SPECIAL)
+      .SPECIAL(SPECIAL),
+      .MAN_W  (DATA_W - EXP_W),
+      .NORM   (0),
+      .IN_W   (2 * (DATA_W - EXP_W)),
+      .RSHIFT (1),
+      .LZC_W  ((2 * (DATA_W - EXP_W))),
+      .EXP_I_W(EXP_W + 1)
    ) pack0 (
       .clk(clk),
       .rst(rst),

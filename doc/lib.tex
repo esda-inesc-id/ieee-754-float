@@ -9,11 +9,11 @@ module. A user does not instantiate them directly when using a unit, but must
 compile them with it (Section~\ref{sec:files}).
 
 \begin{threetable}{Shared Modules and the Units That Use Them}{tab:lib_use}{Module}{Clocked}{Used by}{2.4cm}{1.8cm}
-\sig{unpack} & No & \sig{fadd}, \sig{fmul}, \sig{fdiv}, \sig{fmac}, \sig{ffma}, \sig{fcvt}, \sig{fpu} \\ \hline
-\sig{cls} & No & \sig{norm}, \sig{fcvt}, and the \sig{fdiv\_core}, \sig{fmac\_core} and \sig{ffma\_core} datapaths \\ \hline
-\sig{norm} & Yes & \sig{pack} with \sig{NORM}=1 (\sig{fadd}, \sig{fmul}, \sig{fdiv}, \sig{fpu}); \sig{fmac} and \sig{ffma} normalize inside their cores \\ \hline
+\sig{unpack} & No & \sig{fadd}, \sig{fmul}, \sig{fdivsqrt}, \sig{fmac}, \sig{ffma}, \sig{fcvt}, \sig{fpu} \\ \hline
+\sig{cls} & No & \sig{norm}, \sig{fcvt}, and the \sig{fdivsqrt\_core}, \sig{fmac\_core} and \sig{ffma\_core} datapaths \\ \hline
+\sig{norm} & Yes & \sig{pack} with \sig{NORM}=1 (\sig{fadd}, \sig{fmul}, \sig{fdivsqrt}, \sig{fpu}); \sig{fmac} and \sig{ffma} normalize inside their cores \\ \hline
 \sig{round} & No & \sig{pack} \\ \hline
-\sig{pack} & Yes & \sig{fadd}, \sig{fmul}, \sig{fdiv}, \sig{fmac}, \sig{ffma}, \sig{fpu} \\
+\sig{pack} & Yes & \sig{fadd}, \sig{fmul}, \sig{fdivsqrt}, \sig{fmac}, \sig{ffma}, \sig{fpu} \\
 \end{threetable}
 
 \section{unpack}
@@ -71,9 +71,9 @@ Its parameters are \sig{DATA\_W}, \sig{EXP\_W} and \sig{MAN\_W}
 signals are listed in Table~\ref{tab:norm}.
 
 \begin{threetable}{\sig{norm} Parameters}{tab:norm_params}{Parameter}{Default}{Description}{2.0cm}{2.2cm}
-\sig{IN\_W} & $2\cdot\mathtt{MAN\_W}$ & Mantissa input width. \sig{fadd} and \sig{fdiv} use $\mathtt{MAN\_W}+4$. The quotient of \sig{fdiv} is below 2, so \sig{fdiv\_core} gives its weight-1 bit as the top bit and lowers the exponent by 1. \\ \hline
+\sig{IN\_W} & $2\cdot\mathtt{MAN\_W}$ & Mantissa input width. \sig{fadd} and \sig{fdivsqrt} use $\mathtt{MAN\_W}+4$. The result of \sig{fdivsqrt} is below 2, so \sig{fdiv\_core} gives its weight-1 bit as the top bit and lowers the exponent by 1. \\ \hline
 \sig{RSHIFT} & 1 & 1: signed exponent of EXP\_W+2 bits, and results below exponent 1 shifted right to subnormals. 0: unsigned exponent of EXP\_W bits, never below 1, and no right shift, as in \sig{fadd}. \\ \hline
-\sig{LZC\_W} & \sig{IN\_W} & Top bits examined by \sig{cls}, which bounds the left shift: 1 in \sig{fmul}, 2 in \sig{fdiv}. \\
+\sig{LZC\_W} & \sig{IN\_W} & Top bits examined by \sig{cls}, which bounds the left shift: 1 in \sig{fmul}, 2 in \sig{fdivsqrt}. \\
 \end{threetable}
 
 \begin{sigtable}{\sig{norm} Signals}{tab:norm}
@@ -123,7 +123,7 @@ round & Output & 1 & The mantissa was incremented. \\
 so it adds one clock cycle. With \sig{NORM}=1 it first normalizes its input with
 \sig{norm} (Section~\ref{sec:norm}), in a stage of its own, so it adds two clock
 cycles; the rounding mode is delayed with the input. \sig{fadd}, \sig{fmul},
-\sig{fdiv} and \sig{fpu} set \sig{NORM} to 1 and pass \sig{norm}'s parameters
+\sig{fdivsqrt} and \sig{fpu} set \sig{NORM} to 1 and pass \sig{norm}'s parameters
 \sig{IN\_W}, \sig{RSHIFT} and \sig{LZC\_W}; \sig{fmac} and \sig{ffma}, whose
 cores normalize, keep it at 0. The posit units of the posit repository use Float's
 cores in the same way, with a posit \sig{pack} that also holds \sig{norm}. If the rounded mantissa has a zero top bit, it writes

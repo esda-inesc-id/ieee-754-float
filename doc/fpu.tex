@@ -4,8 +4,8 @@
 \section{Introduction}
 
 \sig{fpu} computes the addition, subtraction, multiplication or division of two
-operands, selected by \sig{funct}. It holds the \sig{fadd\_core}, \sig{fmul\_core} and \sig{fdiv\_core}
-datapaths of Chapters~\ref{ch:fadd}, \ref{ch:fmul} and~\ref{ch:fdiv}, and they
+operands, selected by \sig{funct}. It holds the \sig{fadd\_core}, \sig{fmul\_core} and \sig{fdivsqrt\_core}
+datapaths of Chapters~\ref{ch:fadd}, \ref{ch:fmul} and~\ref{ch:fdivsqrt}, and they
 share the \sig{unpack} and \sig{pack} modules, \sig{pack} with its \sig{norm} stage, as
 Figure~\ref{fig:fpu} shows. Subtraction uses \sig{fadd\_core} with the sign of
 \sig{op\_b} inverted.
@@ -16,7 +16,7 @@ Figure~\ref{fig:fpu} shows. Subtraction uses \sig{fadd\_core} with the sign of
   \node[ugblock] (u) {2 $\times$ \sig{unpack}};
   \node[ugblock,right=of u] (m) {\sig{fmul\_core}};
   \node[ugblock,above=of m] (a) {\sig{fadd\_core}};
-  \node[ugblock,below=of m] (d) {\sig{fdiv\_core}};
+  \node[ugblock,below=of m] (d) {\sig{fdivsqrt\_core}};
   \node[ugblock,right=of m] (p) {\sig{pack}, with \sig{norm}};
   \draw[ugarrow] ($(u.west)-(9mm,0)$) node[above right,font=\footnotesize\ttfamily,xshift=-1mm] {op} -- (u);
   \draw[ugarrow] (u.east) -- (m.west);
@@ -89,7 +89,7 @@ formats.
 \sig{00} & Addition & 5 \\ \hline
 \sig{01} & Subtraction, $\mathtt{op\_a}-\mathtt{op\_b}$ & 5 \\ \hline
 \sig{10} & Multiplication & 5 \\ \hline
-\sig{11} & Division, $\mathtt{op\_a}/\mathtt{op\_b}$ & $\mathtt{MAN\_W}+6$ (30 for binary32) \\
+\sig{11} & Division, $\mathtt{op\_a}/\mathtt{op\_b}$ & as \sig{fdivsqrt}'s: $N+4$, $N=\lfloor(\mathtt{MAN\_W}+5)/2\rfloor$ (18 for binary32) \\
 \end{threetable}
 
 \begin{itemize}
@@ -110,4 +110,4 @@ formats.
 For special operands, each operation gives the results of its unit:
 Table~\ref{tab:fadd_special} for addition and subtraction (with the sign of
 \sig{op\_b} inverted for subtraction), Table~\ref{tab:fmul_special} for
-multiplication and Table~\ref{tab:fdiv_special} for division.
+multiplication and Table~\ref{tab:fdivsqrt_special} for division.
