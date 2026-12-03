@@ -6,6 +6,7 @@
 // infinities and NaNs are frequent. The special values are those of the OCP format of
 // that width (ieee754_special_of), as in the RTL.
 // usage: fma_vectors <data_w> <exp_w> <rounding mode 0..4> [count]
+// IEEE754_SUBNORMALS=0 in the environment: ffma with SUBNORMALS 0
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,6 +52,9 @@ int main(int argc, char **argv) {
   }
   ieee754_set_rounding(atoi(argv[3]));
   ieee754_set_special(ieee754_special_of(dw, ew));
+  // IEEE754_SUBNORMALS=0: the units with SUBNORMALS 0 (subnormals flushed)
+  const char *sub = getenv("IEEE754_SUBNORMALS");
+  if (sub) ieee754_set_subnormals(atoi(sub));
   int digits = (dw + 3) / 4;
   if (count) {
     for (long i = 0; i < count; i++) {

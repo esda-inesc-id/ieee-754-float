@@ -6,7 +6,12 @@ module fmac #(
    parameter LGUARD_W = 0,
    parameter RGUARD_W = 0,
    // accumulator normalization step; see fmac_core.v
-   parameter STEP     = 1
+   parameter STEP     = 1,
+   // 0: subnormal operands and results are flushed to zero (the AMD-like configurations)
+   parameter SUBNORMALS = 1,
+   // -1: the rounding mode is the rnd_mode input; 0 to 4: that mode only, and rnd_mode is
+   // unused (the AMD-like configurations: nearest for ffma, toward zero for fmac)
+   parameter ROUNDING = -1
 ) (
    input clk,
    input rst,
@@ -37,6 +42,7 @@ module fmac #(
    wire             op_a_inf;
    wire             op_a_zero;
    unpack #(
+      .SUBNORMALS(SUBNORMALS),
       .DATA_W (DATA_W),
       .EXP_W  (EXP_W),
       .SPECIAL(SPECIAL),
@@ -60,6 +66,7 @@ module fmac #(
    wire             op_b_inf;
    wire             op_b_zero;
    unpack #(
+      .SUBNORMALS(SUBNORMALS),
       .DATA_W (DATA_W),
       .EXP_W  (EXP_W),
       .SPECIAL(SPECIAL),
@@ -97,7 +104,7 @@ module fmac #(
             .MAN_W     (MAN_W),
             .LGUARD_W  (LGUARD_W),
             .RGUARD_W  (RGUARD_W),
-            .SUBNORMALS(1)
+            .SUBNORMALS(SUBNORMALS)
          ) mac0 (
             .clk(clk),
             .rst(rst),
@@ -131,7 +138,7 @@ module fmac #(
             .LGUARD_W  (LGUARD_W),
             .RGUARD_W  (RGUARD_W),
             .STEP      (STEP),
-            .SUBNORMALS(1)
+            .SUBNORMALS(SUBNORMALS)
          ) mac0 (
             .clk(clk),
             .rst(rst),
@@ -163,9 +170,12 @@ module fmac #(
 
    wire pack_valid_i = mac_valid_o;
    // Rounding mode, delayed to the pack input (mac, from the last product)
-   reg [3*RND_DLY-1:0] rnd_pipe;
+   wire [2:0] pack_rnd_mode;
    generate
-      if (RND_DLY == 1) begin : gen_rnd1
+      if (ROUNDING >= 0) begin : gen_rnd_fixed
+         assign pack_rnd_mode = ROUNDING[2:0];
+      end else if (RND_DLY == 1) begin : gen_rnd1
+         reg [2:0] rnd_pipe;
          always @(posedge clk, posedge rst) begin
             if (rst) begin
                rnd_pipe <= 3'b000;
@@ -173,7 +183,9 @@ module fmac #(
                rnd_pipe <= rnd_mode;
             end
          end
+         assign pack_rnd_mode = rnd_pipe;
       end else begin : gen_rnd
+         reg [3*RND_DLY-1:0] rnd_pipe;
          always @(posedge clk, posedge rst) begin
             if (rst) begin
                rnd_pipe <= {(3 * RND_DLY) {1'b0}};
@@ -181,9 +193,9 @@ module fmac #(
                rnd_pipe <= {rnd_pipe[3*RND_DLY-4:0], rnd_mode};
             end
          end
+         assign pack_rnd_mode = rnd_pipe[3*RND_DLY-1-:3];
       end
    endgenerate
-   wire [2:0] pack_rnd_mode = rnd_pipe[3*RND_DLY-1-:3];
 
    pack #(
       .DATA_W (DATA_W),

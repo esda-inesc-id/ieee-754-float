@@ -25,6 +25,11 @@ module fmac_streams_tb;
    wire [DATA_W-1:0] res;
 
    fmac #(
+`ifdef DUT_AMD
+      // the AMD-like configuration: subnormals flushed, the mode fixed
+      .SUBNORMALS(0),
+      .ROUNDING  (`ST_RND),
+`endif
       .DATA_W(DATA_W),
       .EXP_W (EXP_W)
    ) dut (

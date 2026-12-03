@@ -21,9 +21,10 @@ compile them with it (Section~\ref{sec:files}).
 
 \sig{unpack} splits one operand into sign, exponent and mantissa and classifies
 it. It is combinational. For a subnormal operand it outputs the exponent 1 and a
-mantissa with a zero hidden bit. Its parameters are \sig{DATA\_W}, \sig{EXP\_W}
-and \sig{MAN\_W} (Table~\ref{tab:common_params}), and its signals are listed in
-Table~\ref{tab:unpack}.
+mantissa with a zero hidden bit; with \sig{SUBNORMALS}~=~0 (default 1, as
+\sig{ffma} and \sig{fmac} pass it) a subnormal operand is a zero of its sign. Its
+parameters are \sig{DATA\_W}, \sig{EXP\_W} and \sig{MAN\_W}
+(Table~\ref{tab:common_params}), and its signals are listed in Table~\ref{tab:unpack}.
 
 \begin{sigtable}{\sig{unpack} Signals}{tab:unpack}
 data\_i & Input & DATA\_W & Operand in the format of Section~\ref{sec:format}. \\ \hline

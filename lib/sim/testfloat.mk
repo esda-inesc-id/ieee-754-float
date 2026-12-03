@@ -89,7 +89,7 @@ model-fma: $(FMA_VECTORS)
 	@status=0; for fmt in $(MODEL_FMA_FMTS); do for m in $(TF_MODES); do \
 	  case $$fmt in f16) w="16 5";; f32) w="32 8";; f64) w="64 11";; *) echo "unknown format $$fmt"; exit 1;; esac; \
 	  case $$m in rne) r=0;; rtz) r=1;; rdn) r=2;; rup) r=3;; rmm) r=4;; *) echo "unknown mode $$m"; exit 1;; esac; \
-	  $(FMA_VECTORS) $$w $$r $(MODEL_N) > vectors.tv; \
+	  IEEE754_SUBNORMALS=$(if $(filter 1,$(AMD)),0,1) $(FMA_VECTORS) $$w $$r $(MODEL_N) > vectors.tv; \
 	  $(MAKE) --no-print-directory clean; \
 	  $(MAKE) --no-print-directory run TESTFLOAT=1 TF_FLAGS=1 TF_OP=mulAdd TF_RND=$$r TF_FMT=$$fmt > model_$${fmt}_$$m.rpt 2>&1; \
 	  [ -f fails.tv ] && mv fails.tv fails_model_$${fmt}_$$m.tv; \

@@ -70,11 +70,18 @@ ifneq ($(filter fpu,$(CORES)),)
 endif
 	@echo "SMOKE PASSED"
 
+# the AMD-like configurations of ffma and fmac (AMD=1: subnormals flushed, the rounding mode
+# fixed) against the C model: AMD_N vectors or streams per format and mode
+AMD_N?=20000
+AMD_FMTS?=fp4 e4m3 e5m2 f16 f32 f64
+
 test-regular:
 	@status=0; \
 	for c in $(CORES); do $(MAKE_SUB) -C $$c/hw/sim testfloat CORE=$$c || status=1; done; \
 	if [ -n "$(filter fmac,$(CORES))" ]; then $(MAKE_SUB) -C fmac/hw/sim streams CORE=fmac || status=1; fi; \
 	if [ -n "$(filter ffma,$(CORES))" ]; then $(MAKE_SUB) -C ffma/hw/sim model-fma CORE=ffma || status=1; fi; \
+	if [ -n "$(filter ffma,$(CORES))" ]; then $(MAKE_SUB) -C ffma/hw/sim model-fma CORE=ffma AMD=1 MODEL_N=$(AMD_N) || status=1; fi; \
+	if [ -n "$(filter fmac,$(CORES))" ]; then $(MAKE_SUB) -C fmac/hw/sim streams-model CORE=fmac AMD=1 MODEL_N=$(AMD_N) MODEL_FMTS="$(AMD_FMTS)" || status=1; fi; \
 	if [ -n "$(filter fcvt,$(CORES))" ]; then $(MAKE_SUB) -C fcvt/hw/sim model-cvt CORE=fcvt || status=1; fi; \
 	if [ -n "$(filter fdivsqrt,$(CORES))" ]; then $(MAKE_SUB) -C fdivsqrt/hw/sim model-divsqrt CORE=fdivsqrt || status=1; fi; \
 	if [ -n "$(filter fpu,$(CORES))" ]; then $(MAKE_SUB) -C fpu/hw/sim mix CORE=fpu || status=1; fi; \

@@ -13,6 +13,12 @@ ifeq ($(VCD),1)
 CFG+=VCD
 endif
 
+# AMD=1: ffma and fmac in the AMD-like configuration (SUBNORMALS 0, the rounding mode fixed);
+# the C model's vectors flush subnormals too
+ifeq ($(AMD),1)
+CFG+=DUT_AMD
+endif
+
 # the formats of the TestFloat and stream runs (TF_FMT)
 TF_FMT?=f32
 TF_DATA_W_f16=16

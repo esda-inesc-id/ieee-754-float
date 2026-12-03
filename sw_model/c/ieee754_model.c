@@ -16,11 +16,16 @@ typedef struct {
   int bias;
   uint32_t exp_mask;  // the internal exponent has exp_w + 2 bits
   int special;        // IEEE754_SPECIAL_*
+  int subnormals;     // 0: subnormal encodings unpack as zeros (fmac and ffma, SUBNORMALS 0)
 } format;
 
 static int special_kind = IEEE754_SPECIAL_IEEE;
 
 void ieee754_set_special(int kind) { special_kind = kind; }
+
+static int subnormal_mode = 1;
+void ieee754_set_subnormals(int on) { subnormal_mode = on != 0; }
+int ieee754_get_subnormals(void) { return subnormal_mode; }
 
 int ieee754_get_special(void) { return special_kind; }
 
@@ -63,6 +68,7 @@ static format make_format(int data_w, int exp_w) {
   f.bias = (1 << (exp_w - 1)) - 1;
   f.exp_mask = (1u << (exp_w + 2)) - 1;
   f.special = special_kind;
+  f.subnormals = 1;
   return f;
 }
 
@@ -112,6 +118,8 @@ static unpacked unpack(const format *f, u128 bits) {
     u.snan = 0;
     u.inf = 0;
   }
+  // SUBNORMALS 0: a subnormal is a zero of its sign
+  if (!f->subnormals && exp_field == 0) fraction = 0;
   u.zero = exp_field == 0 && fraction == 0;
   u.sign = (int)(bits >> (f->data_w - 1)) & 1;
   u.exp = exp_field ? exp_field : 1;
@@ -637,7 +645,8 @@ ieee754_mac *ieee754_mac_new(int data_w, int exp_w, int lguard_w, int rguard_w) 
   m->c.step = 1;
   m->c.loop1 = data_w <= MAC_LOOP1_W;
   m->c.fb = IEEE754_FB_NEAR_EVEN;
-  m->c.subnormals = 1;
+  m->c.subnormals = subnormal_mode;
+  m->c.f.subnormals = subnormal_mode;
   mac_set_af(&m->c);
   m->wide = m->c.word_w > 128;
   return m;
@@ -654,7 +663,10 @@ void ieee754_mac_set_loop1(ieee754_mac *mac, int loop1) {
   mac_set_af(&mac->c);
 }
 
-void ieee754_mac_set_subnormals(ieee754_mac *mac, int subnormals) { mac->c.subnormals = subnormals != 0; }
+void ieee754_mac_set_subnormals(ieee754_mac *mac, int subnormals) {
+  mac->c.subnormals = subnormals != 0;
+  mac->c.f.subnormals = subnormals != 0;
+}
 
 void ieee754_mac_stats(const ieee754_mac *mac, long *accs, long *lagged, long *lag_bits) {
   *accs = mac->c.stat_accs;

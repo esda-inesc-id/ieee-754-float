@@ -2,7 +2,12 @@
 
 module ffma #(
    parameter DATA_W = 32,
-   parameter EXP_W  = 8
+   parameter EXP_W  = 8,
+   // 0: subnormal operands and results are flushed to zero (the AMD-like configurations)
+   parameter SUBNORMALS = 1,
+   // -1: the rounding mode is the rnd_mode input; 0 to 4: that mode only, and rnd_mode is
+   // unused (the AMD-like configurations: nearest for ffma, toward zero for fmac)
+   parameter ROUNDING = -1
 ) (
    input clk,
    input rst,
@@ -38,6 +43,7 @@ module ffma #(
    wire             op_a_inf;
    wire             op_a_zero;
    unpack #(
+      .SUBNORMALS(SUBNORMALS),
       .DATA_W (DATA_W),
       .EXP_W  (EXP_W),
       .MAN_W  (DATA_W - EXP_W),
@@ -63,6 +69,7 @@ module ffma #(
    wire             op_b_inf;
    wire             op_b_zero;
    unpack #(
+      .SUBNORMALS(SUBNORMALS),
       .DATA_W (DATA_W),
       .EXP_W  (EXP_W),
       .MAN_W  (DATA_W - EXP_W),
@@ -88,6 +95,7 @@ module ffma #(
    wire             op_c_inf;
    wire             op_c_zero;
    unpack #(
+      .SUBNORMALS(SUBNORMALS),
       .DATA_W (DATA_W),
       .EXP_W  (EXP_W),
       .MAN_W  (DATA_W - EXP_W),
@@ -114,7 +122,7 @@ module ffma #(
    ffma_core #(
       .EXP_W     (EXP_W),
       .MAN_W     (DATA_W - EXP_W),
-      .SUBNORMALS(1)
+      .SUBNORMALS(SUBNORMALS)
    ) fma0 (
       .clk(clk),
       .rst(rst),
@@ -152,15 +160,22 @@ module ffma #(
    wire pack_valid_i = fma_valid_o;
    // Rounding mode, delayed to the pack input
    localparam RND_DLY = 5;
-   reg [3*RND_DLY-1:0] rnd_pipe;
-   always @(posedge clk, posedge rst) begin
-      if (rst) begin
-         rnd_pipe <= {(3 * RND_DLY) {1'b0}};
-      end else begin
-         rnd_pipe <= {rnd_pipe[3*RND_DLY-4:0], rnd_mode};
+   wire [2:0] pack_rnd_mode;
+   generate
+      if (ROUNDING < 0) begin : gen_rnd_in
+         reg [3*RND_DLY-1:0] rnd_pipe;
+         always @(posedge clk, posedge rst) begin
+            if (rst) begin
+               rnd_pipe <= {(3 * RND_DLY) {1'b0}};
+            end else begin
+               rnd_pipe <= {rnd_pipe[3*RND_DLY-4:0], rnd_mode};
+            end
+         end
+         assign pack_rnd_mode = rnd_pipe[3*RND_DLY-1-:3];
+      end else begin : gen_rnd_fixed
+         assign pack_rnd_mode = ROUNDING[2:0];
       end
-   end
-   wire [2:0] pack_rnd_mode = rnd_pipe[3*RND_DLY-1-:3];
+   endgenerate
 
    // Invalid operation, delayed with the rounding mode and then with pack's register
    wire       p_nan = op_a_nan | op_b_nan;

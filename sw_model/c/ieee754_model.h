@@ -43,6 +43,11 @@ enum {
 // mode; without NaN, an invalid operation also gives the largest finite number.
 enum { IEEE754_SPECIAL_IEEE, IEEE754_SPECIAL_FN, IEEE754_SPECIAL_FINITE };
 void ieee754_set_special(int kind);
+// Subnormals of the fmac units created after the call and of ieee754_fma: 1 (default) as
+// IEEE 754; 0 flushed, as fmac and ffma with SUBNORMALS 0 (subnormal operands are zeros,
+// results below the normal range are zeros)
+void ieee754_set_subnormals(int on);
+int ieee754_get_subnormals(void);
 int ieee754_get_special(void);
 // The kind of the OCP formats, as the RTL's fmac takes it: FINITE below 8 bits (FP4 E2M1,
 // FP6 E3M2), FN for FP8 E4M3, IEEE for the others
@@ -122,8 +127,10 @@ void ieee754_mac_set_feedback(ieee754_mac *mac, int fb);
 // normalization bits.
 void ieee754_mac_stats(const ieee754_mac *mac, long *accs, long *lagged, long *lag_bits);
 
-// The core of the posit units (SUBNORMALS 0): operands taken as normalized (no leading-zero
-// shift) and sums below the normal range flushed to zero. The default is 1 (IEEE 754).
+// SUBNORMALS 0, as the posit units' core and the AMD-like fmac: subnormal operands are
+// zeros, operands are taken as normalized (no leading-zero shift) and sums below the
+// normal range are flushed to zero. The default is 1 (IEEE 754), or the mode of
+// ieee754_set_subnormals when the unit was created.
 void ieee754_mac_set_subnormals(ieee754_mac *mac, int subnormals);
 // The one-cycle loop (fmac_core1.v) or the pipelined core (fmac_core.v); the default is the
 // one-cycle loop up to 16 bits, as in fmac.v.

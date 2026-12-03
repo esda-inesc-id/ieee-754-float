@@ -50,6 +50,11 @@ module testfloat_tb;
    wire [       4:0] res_flags;
 
    `TF_DUT #(
+`ifdef DUT_AMD
+      // the AMD-like configuration (ffma, fmac): subnormals flushed, the mode fixed
+      .SUBNORMALS(0),
+      .ROUNDING  (`TF_RND),
+`endif
       .DATA_W(DATA_W),
       .EXP_W (EXP_W)
    ) dut (

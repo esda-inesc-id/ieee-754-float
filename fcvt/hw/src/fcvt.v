@@ -75,6 +75,7 @@ module fcvt #(
    wire [MAN_W-1:0] f_man;
    wire             f_nan;
    unpack #(
+      .SUBNORMALS(1),
       .DATA_W (DATA_W),
       .EXP_W  (EXP_W),
       .MAN_W  (DATA_W - EXP_W),

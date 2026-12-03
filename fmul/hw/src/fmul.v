@@ -29,6 +29,7 @@ module fmul #(
    wire             op_a_inf;
    wire             op_a_zero;
    unpack #(
+      .SUBNORMALS(1),
       .DATA_W (DATA_W),
       .EXP_W  (EXP_W),
       .MAN_W  (DATA_W - EXP_W),
@@ -52,6 +53,7 @@ module fmul #(
    wire             op_b_inf;
    wire             op_b_zero;
    unpack #(
+      .SUBNORMALS(1),
       .DATA_W (DATA_W),
       .EXP_W  (EXP_W),
       .MAN_W  (DATA_W - EXP_W),

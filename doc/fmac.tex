@@ -59,8 +59,14 @@ $\mathtt{LGUARD\_W}+2\cdot\mathtt{MAN\_W}+\mathtt{RGUARD\_W}+5$ bits.
 \begin{paramtable}{\sig{fmac} Additional Parameters}{tab:fmac_params}
 LGUARD\_W & 0 & Guard bits added above the product in the accumulator. \\ \hline
 RGUARD\_W & 0 & Guard bits added below the product in the accumulator. \\ \hline
-STEP & 1 & Largest left normalization shift of the accumulator per accumulation, for architecture studies: up to $\mathtt{LGUARD\_W}+2\cdot\mathtt{MAN\_W}+\mathtt{RGUARD\_W}+3$ (full normalization). \\
+STEP & 1 & Largest left normalization shift of the accumulator per accumulation, for architecture studies: up to $\mathtt{LGUARD\_W}+2\cdot\mathtt{MAN\_W}+\mathtt{RGUARD\_W}+3$ (full normalization). \\ \hline
+SUBNORMALS & 1 & 0: subnormal operands are zeros of their sign and results below the normal range are zeros, as in AMD's Floating-Point Operator (PG060); the AMD-like configuration. \\ \hline
+ROUNDING & $-1$ & $-1$: the rounding mode is the \sig{rnd\_mode} input. 0 to 4: that mode only, and \sig{rnd\_mode} is unused (the AMD-like configuration: 0, nearest, for \sig{ffma}; 1, toward zero, for \sig{fmac}). \\
 \end{paramtable}
+
+With \sig{SUBNORMALS}~=~0 and \sig{ROUNDING}~=~1, \sig{fmac} is configured like AMD's
+accumulator (PG060), which only truncates and flushes subnormals; \sig{make
+test-regular} tests that configuration against the C model (\sig{AMD=1}).
 
 \section{Interface Signals}
 

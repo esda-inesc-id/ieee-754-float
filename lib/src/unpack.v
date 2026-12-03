@@ -6,7 +6,10 @@ module unpack #(
    parameter MAN_W  = DATA_W - EXP_W,
    // special values: 0 IEEE; 1 FN (OCP FP8 E4M3): no infinities, the only NaN has every
    // exponent and fraction bit set; 2 FINITE (OCP FP4, FP6): no infinities and no NaN
-   parameter SPECIAL = 0
+   parameter SPECIAL = 0,
+   // 1: subnormal operands keep their value; 0: they are taken as zeros of their sign
+   // (flushed, as in the AMD-like configurations of ffma and fmac)
+   parameter SUBNORMALS = 1
 ) (
    input [DATA_W-1:0] data_i,
 
@@ -45,11 +48,18 @@ module unpack #(
          assign infinite = 1'b0;
       end
    endgenerate
-   assign zero     = ~nsub & ~frac_nz;
+   generate
+      if (SUBNORMALS) begin : gen_sub
+         assign zero     = ~nsub & ~frac_nz;
+         assign mantissa = {nsub, fraction};
+      end else begin : gen_flush
+         assign zero     = ~nsub;
+         assign mantissa = nsub ? {1'b1, fraction} : {MAN_W{1'b0}};
+      end
+   endgenerate
 
    assign sign     = data_i[DATA_W-1];
    // subnormals use the exponent of the smallest normal
    assign exponent = nsub ? exp_field : {{(EXP_W - 1) {1'b0}}, 1'b1};
-   assign mantissa = {nsub, fraction};
 
 endmodule

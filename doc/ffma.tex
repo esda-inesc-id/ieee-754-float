@@ -37,7 +37,16 @@ Figure~\ref{fig:ffma} shows.
 
 \section{Parameters}
 
-\sig{ffma} has the parameters of Table~\ref{tab:common_params}.
+\sig{ffma} has the parameters of Table~\ref{tab:common_params} and those of
+Table~\ref{tab:ffma_params}. With \sig{SUBNORMALS}~=~0 and \sig{ROUNDING}~=~0,
+\sig{ffma} is configured like AMD's FMA core (PG060), which rounds only to nearest and
+flushes subnormals, for like-for-like comparisons; \sig{make test-regular} tests that
+configuration against the C model (\sig{AMD=1}).
+
+\begin{paramtable}{\sig{ffma} Additional Parameters}{tab:ffma_params}
+SUBNORMALS & 1 & 0: subnormal operands are zeros of their sign and results below the normal range are zeros, as in AMD's Floating-Point Operator (PG060); the AMD-like configuration. \\ \hline
+ROUNDING & $-1$ & $-1$: the rounding mode is the \sig{rnd\_mode} input. 0 to 4: that mode only, and \sig{rnd\_mode} is unused (the AMD-like configuration: 0, nearest, for \sig{ffma}; 1, toward zero, for \sig{fmac}). \\
+\end{paramtable}
 
 \section{Interface Signals}
 
