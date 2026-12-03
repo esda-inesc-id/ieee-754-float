@@ -583,6 +583,7 @@ typedef struct {
   int step;  // largest left normalization shift per accumulation (1 in the RTL)
   int loop1;  // one-cycle loop and a single accumulator (fmac_core1.v, small formats)
   int fb;    // feedback rounding (IEEE754_FB_NEAR_EVEN in the RTL)
+  int subnormals;  // 0: SUBNORMALS 0 (posit units): no operand normalization, tiny sums flushed
   // statistics for architecture studies: accumulations of products, those that align
   // with a not fully normalized accumulator, and their missing normalization bits
   long stat_accs, stat_lagged, stat_lag_bits;
@@ -610,6 +611,17 @@ static int mac_format_ok(int data_w, int exp_w) {
   return data_w <= 128 && exp_w >= 2 && exp_w <= 15 && man_w >= 2 && man_w <= 113;
 }
 
+// The accumulator's exponent format and the exponent of a zero product: the one-cycle loop
+// widens the exponent to 5 bits (fmac_core1.v, XE)
+static void mac_set_af(mac_cfg *c) {
+  c->af = c->f;
+  if (c->loop1 && c->f.exp_w < 5) {
+    c->af.exp_w = 5;
+    c->af.exp_mask = (1u << 7) - 1;
+  }
+  c->exp_zero = (0u - ((1u << c->f.exp_w) + 2u * (uint32_t)c->f.man_w)) & c->af.exp_mask;
+}
+
 ieee754_mac *ieee754_mac_new(int data_w, int exp_w, int lguard_w, int rguard_w) {
   if (!mac_format_ok(data_w, exp_w) || lguard_w < 0 || rguard_w < 0) return NULL;
   int acc_w = lguard_w + 1 + 2 * (data_w - exp_w) + rguard_w;
@@ -625,12 +637,8 @@ ieee754_mac *ieee754_mac_new(int data_w, int exp_w, int lguard_w, int rguard_w) 
   m->c.step = 1;
   m->c.loop1 = data_w <= MAC_LOOP1_W;
   m->c.fb = IEEE754_FB_NEAR_EVEN;
-  m->c.af = m->c.f;
-  if (m->c.loop1 && exp_w < 5) {
-    m->c.af.exp_w = 5;
-    m->c.af.exp_mask = (1u << 7) - 1;
-  }
-  m->c.exp_zero = (0u - ((1u << exp_w) + 2u * (uint32_t)m->c.f.man_w)) & m->c.af.exp_mask;
+  m->c.subnormals = 1;
+  mac_set_af(&m->c);
   m->wide = m->c.word_w > 128;
   return m;
 }
@@ -640,6 +648,13 @@ void ieee754_mac_free(ieee754_mac *mac) { free(mac); }
 void ieee754_mac_set_step(ieee754_mac *mac, int step) { mac->c.step = step < 1 ? 1 : step; }
 
 void ieee754_mac_set_feedback(ieee754_mac *mac, int fb) { mac->c.fb = fb; }
+
+void ieee754_mac_set_loop1(ieee754_mac *mac, int loop1) {
+  mac->c.loop1 = loop1 != 0;
+  mac_set_af(&mac->c);
+}
+
+void ieee754_mac_set_subnormals(ieee754_mac *mac, int subnormals) { mac->c.subnormals = subnormals != 0; }
 
 void ieee754_mac_stats(const ieee754_mac *mac, long *accs, long *lagged, long *lag_bits) {
   *accs = mac->c.stat_accs;
@@ -654,6 +669,16 @@ void ieee754_mac_push_w(ieee754_mac *mac, ieee754_u128 a, ieee754_u128 b) {
     mac_clock128(&mac->c, &mac->r, 1, a, b);
   mac->pushed = 1;
   mac->rnd = rounding_mode;
+}
+
+unsigned ieee754_mac_result_raw(ieee754_mac *mac, int *sign, uint32_t *exp, ieee754_u128 *man) {
+  if (!mac->pushed) {
+    *sign = 0, *exp = 0, *man = 0;
+    return 16;
+  }
+  mac->pushed = 0;
+  return mac->wide ? mac_finish_raw256(&mac->c, &mac->r2, sign, exp, man)
+                   : mac_finish_raw128(&mac->c, &mac->r, sign, exp, man);
 }
 
 ieee754_u128 ieee754_mac_result_w(ieee754_mac *mac) {

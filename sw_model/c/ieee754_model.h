@@ -122,6 +122,13 @@ void ieee754_mac_set_feedback(ieee754_mac *mac, int fb);
 // normalization bits.
 void ieee754_mac_stats(const ieee754_mac *mac, long *accs, long *lagged, long *lag_bits);
 
+// The core of the posit units (SUBNORMALS 0): operands taken as normalized (no leading-zero
+// shift) and sums below the normal range flushed to zero. The default is 1 (IEEE 754).
+void ieee754_mac_set_subnormals(ieee754_mac *mac, int subnormals);
+// The one-cycle loop (fmac_core1.v) or the pipelined core (fmac_core.v); the default is the
+// one-cycle loop up to 16 bits, as in fmac.v.
+void ieee754_mac_set_loop1(ieee754_mac *mac, int loop1);
+
 // Applies one product of the current stream. The stream rounds in the mode current at
 // its last product, as fmac samples rnd_mode with it.
 void ieee754_mac_push(ieee754_mac *mac, uint64_t a, uint64_t b);
@@ -132,6 +139,11 @@ uint64_t ieee754_mac_result(ieee754_mac *mac);
 // push and result for any format, up to binary128
 void ieee754_mac_push_w(ieee754_mac *mac, ieee754_u128 a, ieee754_u128 b);
 ieee754_u128 ieee754_mac_result_w(ieee754_mac *mac);
+// Ends the stream and returns the core's result before rounding: its sign, exponent
+// (exp_w + 1 bits) and significand (precision + 3 bits, the last one sticky; one's complement
+// when negative), as the core's res_sign, res_exp and res_man; the return value is the
+// special flags {+0, -0, -inf, +inf, NaN} (bits 4 to 0), 0 for a number.
+unsigned ieee754_mac_result_raw(ieee754_mac *mac, int *sign, uint32_t *exp, ieee754_u128 *man);
 
 #ifdef __cplusplus
 }

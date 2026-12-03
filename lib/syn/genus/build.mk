@@ -10,6 +10,7 @@ synth: $(VHDR) $(VSRC) config.tcl
 config.tcl:
 	@echo "set NODE $(NODE)" > $@
 	@echo "set NAME $(NAME)" >> $@
+	@echo "set PARAMS [list $(foreach p,$(PARAMS),{$(subst =, ,$(p))})]" >> $@
 	@echo "set SYN_LIB $(SYN_LIB)" >> $@
 	@echo "set OUTPUT_DIR $(OUTPUT_DIR)" >> $@
 	@echo "set INCLUDE [list $(INCLUDE)]" >> $@

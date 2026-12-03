@@ -63,10 +63,10 @@ module ffma_core #(
    // the significands, normalized with subnormals so that subnormal operands keep full
    // precision, and the exponents of the product and of c
    wire [MAN_W-1:0] A_man_n, B_man_n, C_man_n;
-   wire [EXP_W+1:0] mul_exp_n, c_exp_n;
+   wire [EXP_W+1:0] mul_exp_n, c_exp;
+   localparam LZ_W = $clog2(MAN_W + 1);
    generate
       if (SUBNORMALS) begin : gen_sub_in
-         localparam LZ_W = $clog2(MAN_W + 1);
          wire [LZ_W-1:0] A_lz, B_lz, C_lz;
          cls #(
             .DATA_W(MAN_W)
@@ -102,13 +102,14 @@ module ffma_core #(
          assign B_man_n = op_b_man << B_lz;
          assign C_man_n = op_c_man << C_lz;
          assign mul_exp_n = {2'd0, A_exp_reg1} + {2'd0, B_exp_reg1} - BIAS - A_lz_reg - B_lz_reg;
-         assign c_exp_n = {2'd0, C_exp_reg1} - C_lz_reg;
+         wire [EXP_W+1:0] c_exp_n = {2'd0, C_exp_reg1} - C_lz_reg;
+         assign c_exp = ~|C_man_reg1 ? EXP_ZERO : c_exp_n;
       end else begin : gen_norm_in
          assign A_man_n = op_a_man;
          assign B_man_n = op_b_man;
          assign C_man_n = op_c_man;
          assign mul_exp_n = {2'd0, A_exp_reg1} + {2'd0, B_exp_reg1} - BIAS;
-         assign c_exp_n = {2'd0, C_exp_reg1};
+         assign c_exp = ~|C_man_reg1 ? EXP_ZERO : {2'd0, C_exp_reg1};
       end
    endgenerate
 
@@ -142,7 +143,6 @@ module ffma_core #(
    wire mul_zero = ~(|A_man_reg1 & |B_man_reg1);
    wire [EXP_W+1:0] mul_exp = mul_zero ? EXP_ZERO : mul_exp_n;
    wire [2*MAN_W-1:0] mul_man = A_man_reg1 * B_man_reg1;
-   wire [EXP_W+1:0] c_exp = ~|C_man_reg1 ? EXP_ZERO : c_exp_n;
 
    // pipeline stage 2
    reg P_sign_reg, Q_sign_reg;
@@ -272,6 +272,7 @@ module ffma_core #(
    // exponent at which the normalized result has the subnormal exponent (1)
    localparam EXP_MIN = -(LGUARD_W + 2);
    localparam RSHIFT_LIM = MAN_W + 2;
+   localparam RSH_W = $clog2(RSHIFT_LIM + 1);
 
    // Normalize
    localparam LSC_W = $clog2(ACC_W + EXTRA + 1);
@@ -299,7 +300,6 @@ module ffma_core #(
          // the left shift less 1
          wire [EXP_W+1:0] lshift = exp_diff[EXP_W+1] ? lsc : exp_diff2_1;
 
-         localparam RSH_W = $clog2(RSHIFT_LIM + 1);
          wire [RSH_W-1:0] rshift = (exp_diff2 > RSHIFT_LIM) ? RSHIFT_LIM[RSH_W-1:0] :
             exp_diff2[RSH_W-1:0];
          wire [ACC_W+EXTRA+RSHIFT_LIM:0] man_rsht = $signed({acc_man_reg, {RSHIFT_LIM{1'b0}}}) >>> rshift;
@@ -318,14 +318,17 @@ module ffma_core #(
          };
       end else begin : gen_flush_out
          // full normalization; below the normal range (exp_diff > 0) the result is zero
-         wire tiny = ~exp_diff[EXP_W+1] & (|exp_diff);
+         wire tiny = ~exp_diff[EXP_W+1] & (exp_diff != 0);
          wire [EXP_W:0] exp_norm = acc_exp_reg[EXP_W:0] - lsc + (OFFSET - 2);
-         // the normalized accumulator without its sign bit
-         wire [ACC_W+EXTRA-1:0] man_norm = acc_man_reg[ACC_W+EXTRA-1:0] << lsc;
+         // the normalized accumulator without its sign bit and without its last bit, which
+         // is 0: with no shift (lsc = 0) the sum is 4 or more, so c, below 2, was the smaller
+         // term, shifted by at most MAN_W - 2 (4 less the product is 2**(2-MAN_W) or more),
+         // and left no sticky bit (that takes a shift of MAN_W + EXTRA - 1 or more)
+         wire [ACC_W+EXTRA-2:0] man_norm = (acc_man_reg[ACC_W+EXTRA-1:0] << lsc) >> 1;
 
          assign exp_adjust = tiny ? {(EXP_W + 1) {1'b0}} : exp_norm;
          assign man_adjust = tiny ? {(MAN_W + EXTRA) {1'b0}} : {
-            man_norm[ACC_W+EXTRA-1-:MAN_W+EXTRA-1], |man_norm[ACC_W+EXTRA-1-(MAN_W+EXTRA-1):0]
+            man_norm[ACC_W+EXTRA-2-:MAN_W+EXTRA-1], |man_norm[ACC_W+EXTRA-2-(MAN_W+EXTRA-1):0]
          };
       end
    endgenerate

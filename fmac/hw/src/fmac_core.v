@@ -62,9 +62,9 @@ module fmac_core #(
    // precision, and the exponent of their product
    wire [MAN_W-1:0] A_man_n, B_man_n;
    wire [EXP_W+1:0] mul_exp_n;
+   localparam LZ_W = $clog2(MAN_W + 1);
    generate
       if (SUBNORMALS) begin : gen_sub_in
-         localparam LZ_W = $clog2(MAN_W + 1);
          wire [LZ_W-1:0] A_lz, B_lz;
          cls #(
             .DATA_W(MAN_W)
@@ -350,6 +350,7 @@ module fmac_core #(
    // exponent at which the normalized result has the subnormal exponent (1)
    localparam EXP_MIN = -(LGUARD_W + 2);
    localparam RSHIFT_LIM = MAN_W + 2;
+   localparam RSH_W = $clog2(RSHIFT_LIM + 1);
 
    // Normalize
    localparam LSC_W = $clog2(ACC_W + EXTRA + 1);
@@ -377,7 +378,6 @@ module fmac_core #(
          // the left shift less 1
          wire [EXP_W+1:0] lshift = exp_diff[EXP_W+1] ? lsc : exp_diff2_1;
 
-         localparam RSH_W = $clog2(RSHIFT_LIM + 1);
          wire [RSH_W-1:0] rshift = (exp_diff2 > RSHIFT_LIM) ? RSHIFT_LIM[RSH_W-1:0] :
             exp_diff2[RSH_W-1:0];
          wire [ACC_W+EXTRA+RSHIFT_LIM:0] man_rsht = $signed({acc_man_reg, {RSHIFT_LIM{1'b0}}}) >>> rshift;
@@ -396,7 +396,7 @@ module fmac_core #(
          };
       end else begin : gen_flush_out
          // full normalization; below the normal range (exp_diff > 0) the result is zero
-         wire tiny = ~exp_diff[EXP_W+1] & (|exp_diff);
+         wire tiny = ~exp_diff[EXP_W+1] & (exp_diff != 0);
          wire [EXP_W:0] exp_norm = acc_exp_reg[EXP_W:0] - lsc + (OFFSET - 2);
          // the normalized accumulator without its sign bit
          wire [ACC_W+EXTRA-1:0] man_norm = acc_man_reg[ACC_W+EXTRA-1:0] << lsc;

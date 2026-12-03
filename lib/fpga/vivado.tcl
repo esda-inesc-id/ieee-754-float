@@ -4,6 +4,11 @@ set PART [lindex $argv 1]
 set VSRC [lindex $argv 2]
 set HW_INCLUDE [lindex $argv 3]
 set HW_DEFINE [lindex $argv 4]
+# parameters of the top, as name=value pairs
+set GENERICS {}
+foreach g [lindex $argv 5] {
+    lappend GENERICS -generic $g
+}
 
 puts $VSRC
 
@@ -17,7 +22,7 @@ foreach file [split $VSRC \ ] {
 
 set_property part $PART [current_project]
 
-synth_design -include_dirs $HW_INCLUDE -verilog_define $HW_DEFINE -part $PART -top $TOP -mode out_of_context -verbose
+synth_design -include_dirs $HW_INCLUDE -verilog_define $HW_DEFINE -part $PART -top $TOP -mode out_of_context -verbose {*}$GENERICS
 
 read_xdc ../constrains.xdc
 

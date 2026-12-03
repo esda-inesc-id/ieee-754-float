@@ -124,6 +124,12 @@ make fpga-build CORE=fadd
 \sig{REMOTE\_ROOT\_DIR} & \sig{sandbox/\allowbreak ieee-754-float} & As in Table~\ref{tab:make_sim_vars}. \\
 \end{threetable}
 
+A project that uses Float's cores, such as the posit units, reuses this flow:
+its makefile sets the top module (\sig{NAME}), its parameters as
+\sig{name=value} pairs (\sig{PARAMS}), the sources (\sig{VSRC}) and include
+directories (\sig{INCLUDE}), relative to its FPGA directory, and includes
+\file{lib/fpga/fpga.mk}.
+
 \section{ASIC Synthesis}
 \label{sec:make_syn}
 
@@ -142,6 +148,13 @@ make syn-build CORE=fadd NODE=umc130
 \sig{CADENCE\_USER} & not set & User on the server. \\ \hline
 \sig{CADENCE\_SSH\_FLAGS}, \sig{CADENCE\_SCP\_FLAGS}, \sig{CADENCE\_SYNC\_FLAGS} & not set & Extra flags for \sig{ssh}, \sig{scp} and \sig{rsync}. \\
 \end{threetable}
+
+A project that uses Float's cores, such as the posit units, reuses this flow
+in the same way: its makefile sets \sig{NAME}, \sig{PARAMS}, \sig{VSRC} and
+\sig{INCLUDE}, the directory copied to the server (\sig{SYN\_ROOT\_DIR}), the
+synthesis directory in the copy (\sig{REMOTE\_SYN\_DIR}) and the variables
+given to the remote \sig{make} (\sig{SYN\_VARS}), and includes
+\file{lib/syn/syn.mk}.
 
 \section{Software Model}
 \label{sec:make_sw}

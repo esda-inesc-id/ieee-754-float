@@ -95,9 +95,19 @@ static void FN(mac_normalize)(const mac_cfg *m, const REGS *r, uint32_t *exp_o, 
   uint32_t exp_diff2_1 = (acc_exp - exp_min) & ae->exp_mask;
   uint32_t lshift = (exp_negative(ae, exp_diff) ? lsc : exp_diff2_1) & ae->exp_mask;
   uint32_t rshift = exp_diff2 > rshift_lim ? rshift_lim : exp_diff2;
+  if (!m->subnormals) {
+    // SUBNORMALS 0: below the normal range (exp_diff > 0) the result is zero; otherwise
+    // full normalization, a left shift by the leading sign bits
+    if (!exp_negative(ae, exp_diff) && exp_diff) {
+      *exp_o = 0;
+      *man_o = 0;
+      return;
+    }
+    lshift = lsc;
+  }
 
   word man_norm;
-  if (exp_negative(ae, exp_diff2)) {
+  if (!m->subnormals || exp_negative(ae, exp_diff2)) {
     man_norm = wf(_and)(wf(_shl)(acc_man, lshift), wf(_mask)(word_w));
   } else {
     word shifted = FN(shift_right_signed_w)(acc_man, word_w, rshift);
@@ -208,8 +218,8 @@ static void FN(mac_clock2)(mac_cfg *m, REGS *r, int valid_i, u128 op_a, u128 op_
   unpacked b = unpack(f, op_b);
 
   // Stage 1
-  n.a_lz = count_leading(a.man, f->man_w, 0);
-  n.b_lz = count_leading(b.man, f->man_w, 0);
+  n.a_lz = m->subnormals ? count_leading(a.man, f->man_w, 0) : 0;
+  n.b_lz = m->subnormals ? count_leading(b.man, f->man_w, 0) : 0;
   n.a_sign = a.sign;
   n.b_sign = b.sign;
   n.a_exp = a.exp;
@@ -274,8 +284,8 @@ static void FN(mac_clock1)(mac_cfg *m, REGS *r, int valid_i, u128 op_a, u128 op_
   unpacked a = unpack(f, op_a);
   unpacked b = unpack(f, op_b);
   if (valid_i) {
-    uint32_t a_lz = count_leading(a.man, f->man_w, 0);
-    uint32_t b_lz = count_leading(b.man, f->man_w, 0);
+    uint32_t a_lz = m->subnormals ? count_leading(a.man, f->man_w, 0) : 0;
+    uint32_t b_lz = m->subnormals ? count_leading(b.man, f->man_w, 0) : 0;
     u128 a_man = shift_left(a.man, a_lz) & mask(f->man_w);
     u128 b_man = shift_left(b.man, b_lz) & mask(f->man_w);
     int mul_sign = a.sign ^ b.sign;
@@ -329,6 +339,18 @@ static u128 FN(mac_finish)(mac_cfg *m, REGS *r, int rnd) {
   }
   memset(r, 0, sizeof *r);
   return res;
+}
+
+// Ends the stream as mac_finish, returning the core's unrounded result (res_sign, res_exp,
+// res_man) and its special flags {+0, -0, -inf, +inf, NaN} (bits 4 to 0; 0 for a number)
+static unsigned FN(mac_finish_raw)(mac_cfg *m, REGS *r, int *sign, uint32_t *exp, u128 *man) {
+  while (!r->valid_o) FN(mac_clock)(m, r, 0, 0, 0);
+  unsigned flags = r->flags_pipe[5];
+  *sign = r->res_sign;
+  *exp = r->res_exp;
+  *man = r->res_man;
+  memset(r, 0, sizeof *r);
+  return flags;
 }
 
 #undef word

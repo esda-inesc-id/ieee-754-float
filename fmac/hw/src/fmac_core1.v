@@ -60,9 +60,9 @@ module fmac_core1 #(
    // Exact product of the normalized significands, in two's complement
    wire [MAN_W-1:0] a_man, b_man;
    wire [AE_W-1:0] mul_exp_n;
+   localparam LZ_W = $clog2(MAN_W + 1);
    generate
       if (SUBNORMALS) begin : gen_sub_in
-         localparam LZ_W = $clog2(MAN_W + 1);
          wire [LZ_W-1:0] a_lz, b_lz;
          cls #(
             .DATA_W(MAN_W)
@@ -194,6 +194,7 @@ module fmac_core1 #(
    // exponent at which the normalized result has the subnormal exponent (1)
    localparam EXP_MIN = -(LGUARD_W + 2);
    localparam RSHIFT_LIM = MAN_W + 2;
+   localparam RSH_W = $clog2(RSHIFT_LIM + 1);
    localparam LSC_W = $clog2(ACC_W + EXTRA + 1);
    localparam OFFSET = LGUARD_W + 4;  // the top accumulator bit has weight 2**(OFFSET-1)
 
@@ -210,11 +211,10 @@ module fmac_core1 #(
 
    wire [AE_W-1:0] exp_diff = EXP_MIN[AE_W-1:0] + 1'b1 - acc_exp_reg + lsc;
 
-   // the result's exponent, from the left shift less 1 (res_lsh), never negative; with a
-   // wider accumulator exponent (XE > 0), from 2**(EXP_W+1)-1 up it saturates at
-   // 2**(EXP_W+1)-2, an overflow for pack that a rounding carry cannot wrap
-   wire [AE_W-1:0] res_lsh;
-   wire [AE_W-1:0] res_e = acc_exp_reg - res_lsh + (OFFSET - 2);
+   // the result's exponent, from the left shift less 1, never negative; with a wider
+   // accumulator exponent (XE > 0), from 2**(EXP_W+1)-1 up it saturates at 2**(EXP_W+1)-2,
+   // an overflow for pack that a rounding carry cannot wrap
+   wire [AE_W-1:0] res_e;
    wire [EXP_W:0] res_exp_s;
    generate
       if (XE > 0) begin : gen_exp_sat
@@ -233,7 +233,6 @@ module fmac_core1 #(
          // right shift of a result below the subnormal exponent; the accumulator's exponent
          // is that low in the small formats only for a zero sum, so the shift is not a named
          // wire
-         localparam RSH_W = $clog2(RSHIFT_LIM + 1);
          wire [ACC_W+EXTRA+RSHIFT_LIM:0] man_rsht = $signed({acc_man_reg, {RSHIFT_LIM{1'b0}}}) >>>
             ((exp_diff2 > RSHIFT_LIM) ? RSHIFT_LIM[RSH_W-1:0] : exp_diff2[RSH_W-1:0]);
          wire [ACC_W+EXTRA:0] man_rsht_st = {
@@ -242,18 +241,18 @@ module fmac_core1 #(
          wire [ACC_W+EXTRA:0] man_norm = exp_diff2[AE_W-1] ?
             {acc_man_reg[ACC_W+EXTRA-1:0], 1'b0} << lshift : man_rsht_st;
 
-         assign res_lsh = lshift;
+         assign res_e   = acc_exp_reg - lshift + (OFFSET - 2);
          assign res_exp = res_exp_s;
          assign res_man = {
             man_norm[ACC_W+EXTRA-:MAN_W+EXTRA-1], |man_norm[ACC_W+EXTRA-(MAN_W+EXTRA-1):0]
          };
       end else begin : gen_flush_out
          // full normalization; below the normal range (exp_diff > 0) the result is zero
-         wire tiny = ~exp_diff[AE_W-1] & (|exp_diff);
+         wire tiny = ~exp_diff[AE_W-1] & (exp_diff != 0);
          // the normalized accumulator without its sign bit
          wire [ACC_W+EXTRA-1:0] man_norm = acc_man_reg[ACC_W+EXTRA-1:0] << lsc;
 
-         assign res_lsh = {{(AE_W - LSC_W) {1'b0}}, lsc};
+         assign res_e = acc_exp_reg - lsc + (OFFSET - 2);
          assign res_exp = tiny ? {(EXP_W + 1) {1'b0}} : res_exp_s;
          assign res_man = tiny ? {(MAN_W + EXTRA) {1'b0}} : {
             man_norm[ACC_W+EXTRA-1-:MAN_W+EXTRA-1], |man_norm[ACC_W+EXTRA-1-(MAN_W+EXTRA-1):0]

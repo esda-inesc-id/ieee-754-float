@@ -41,9 +41,12 @@ always round to nearest, ties to even.
 \sig{ieee754\_fma} & \sig{ffma}: $a\cdot b+c$ rounded once, on \sig{(a, b, c, data\_w, exp\_w)}. \\ \hline
 \sig{ieee754\_from\_double(value, data\_w, exp\_w)} & Conversion from binary64, rounding to nearest even. \\ \hline
 \sig{ieee754\_to\_double(bits, data\_w, exp\_w)} & Conversion to binary64. \\ \hline
-\sig{ieee754\_mac\_new(data\_w, exp\_w, lguard\_w, rguard\_w)} & Creates a clocked model of the \sig{fmac\_core} pipeline. Returns \sig{NULL} for an unaccepted format or if $\mathtt{lguard\_w}+\mathtt{rguard\_w}+2(\mathtt{data\_w}-\mathtt{exp\_w})+5 > 128$. \\ \hline
+\sig{ieee754\_mac\_new(data\_w, exp\_w, lguard\_w, rguard\_w)} & Creates a clocked model of the \sig{fmac\_core} pipeline. Returns \sig{NULL} for an unaccepted format or if $\mathtt{lguard\_w}+\mathtt{rguard\_w}+2(\mathtt{data\_w}-\mathtt{exp\_w})+5 > 256$. \\ \hline
 \sig{ieee754\_mac\_push(mac, a, b)} & Applies one product of the current stream. \\ \hline
 \sig{ieee754\_mac\_result(mac)} & Ends the stream and returns its sum; $+0$ for an empty stream. \\ \hline
+\sig{ieee754\_mac\_set\_loop1(mac, on)} & The one-cycle loop (\sig{fmac\_core1}) or the pipelined core; by default the one-cycle loop up to 16 bits, as in \sig{fmac}. \\ \hline
+\sig{ieee754\_mac\_set\_subnormals(mac, on)} & 0: the core with \sig{SUBNORMALS} 0, as in the posit units: operands taken as normalized, sums below the normal range flushed to zero. \\ \hline
+\sig{ieee754\_mac\_result\_raw(mac, \&sign, \&exp, \&man)} & Ends the stream and returns the core's unrounded result (\sig{res\_sign}, \sig{res\_exp}, \sig{res\_man}) and its special flags. \\ \hline
 \sig{ieee754\_mac\_free(mac)} & Frees the model. \\
 \end{twotable}
 

@@ -12,7 +12,11 @@ source $SYN_LIB/$NODE/genus.setup.tcl
 
 # read and elaborate
 read_hdl -v2001 -define [concat ASIC $DEFINE] $VSRC
-elaborate $NAME
+if {[llength $PARAMS]} {
+   elaborate -parameters $PARAMS $NAME
+} else {
+   elaborate $NAME
+}
 check_design -unresolved
 
 # constraints
