@@ -29,7 +29,7 @@ XCKU
 # ASIC synthesis outputs
 */hw/syn/*
 !*/hw/syn/Makefile
-!*/hw/syn/umc130
+!*/hw/syn/tsmc65
 
 # TestFloat
 lib/sim/testfloat-build

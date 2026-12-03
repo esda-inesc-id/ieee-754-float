@@ -57,6 +57,7 @@ make sim-waves CORE=fadd
 \sig{CADENCE\_SERVER} & not set & With \sig{SIMULATOR=xcelium}, the server that runs \sig{sim} and the test targets through \sig{ssh}. Empty runs them locally. \\ \hline
 \sig{CADENCE\_USER} & not set & User on the server. \\ \hline
 \sig{CADENCE\_SSH\_FLAGS}, \sig{CADENCE\_SCP\_FLAGS}, \sig{CADENCE\_SYNC\_FLAGS} & not set & Extra flags for \sig{ssh}, \sig{scp} and \sig{rsync}. \\ \hline
+\sig{CADENCE\_ENV} & not set & Script sourced on the server before Genus. \\ \hline
 \sig{CADENCE\_ENV} & not set & Script sourced on the server before the run. \\ \hline
 \sig{REMOTE\_ROOT\_DIR} & \sig{sandbox/\allowbreak ieee-\allowbreak 754-\allowbreak float} & Directory on the server that receives a copy of the repository through \sig{rsync -{}-delete}. Give each concurrent run its own directory. \\ \hline
 \sig{XEZIM\_MAX\_TIME} & \sig{1000s} & Limit of simulated time with \sig{xezim}. \\
@@ -137,16 +138,17 @@ Chapter~\ref{ch:syn} describes the flow, and Table~\ref{tab:make_syn} lists its
 variables. For example:
 
 \begin{shcode}
-make syn-build CORE=fadd NODE=umc130
+make syn-build CORE=fadd NODE=tsmc65
 \end{shcode}
 
 \begin{threetable}{ASIC Synthesis Variables}{tab:make_syn}{Variable}{Default}{Description}{3.9cm}{2.1cm}
-\sig{NODE} & \sig{umc130} & Technology node: a directory of \file{lib/syn} and of \file{<unit>/hw/syn}. \\ \hline
+\sig{NODE} & \sig{tsmc65} & Technology node: a directory of \file{lib/syn} and of \file{<unit>/hw/syn}. \\ \hline
 \sig{SYNTHESIZER} & \sig{genus} & Synthesis tool. \\ \hline
-\sig{UMC130\_DIR} & none & Directory of the UMC 130~nm libraries. Required. \\ \hline
+\sig{TSMC65\_DIR} & none & Directory of the TSMC 65~nm GP Liberty files. Required. \\ \hline
 \sig{CADENCE\_SERVER} & not set & If set, the synthesis runs on this server through \sig{ssh}. If not set, Genus runs locally. \\ \hline
 \sig{CADENCE\_USER} & not set & User on the server. \\ \hline
-\sig{CADENCE\_SSH\_FLAGS}, \sig{CADENCE\_SCP\_FLAGS}, \sig{CADENCE\_SYNC\_FLAGS} & not set & Extra flags for \sig{ssh}, \sig{scp} and \sig{rsync}. \\
+\sig{CADENCE\_SSH\_FLAGS}, \sig{CADENCE\_SCP\_FLAGS}, \sig{CADENCE\_SYNC\_FLAGS} & not set & Extra flags for \sig{ssh}, \sig{scp} and \sig{rsync}. \\ \hline
+\sig{CADENCE\_ENV} & not set & Script sourced on the server before Genus. \\
 \end{threetable}
 
 A project that uses Float's cores, such as the posit units, reuses this flow

@@ -3,14 +3,14 @@
 
 The ASIC flow synthesizes one unit with Cadence Genus. It is in \file{lib/syn},
 and each unit adds a Makefile and the timing constraints
-\file{<unit>/hw/syn/umc130/<unit>.sdc}. The supported node is UMC 130~nm, with
-the library setup in \file{lib/syn/umc130/genus.setup.tcl}. The commands and
+\file{<unit>/hw/syn/tsmc65/<unit>.sdc}. The supported node is TSMC 65~nm GP, with
+the library setup in \file{lib/syn/tsmc65/genus.setup.tcl}. The commands and
 variables are in Section~\ref{sec:make_syn}.
 
 The script \file{lib/syn/genus/build.tcl} runs these steps in batch mode:
 
 \begin{enumerate}
-\item Load the technology library from the directory in \sig{UMC130\_DIR}. The
+\item Load the technology library from the directory in \sig{TSMC65\_DIR}. The
   flow stops with an error if the variable is not set.
 \item Read the sources with the macro \sig{ASIC} defined, and elaborate the unit.
 \item Read the constraints and check the design.
@@ -35,9 +35,9 @@ remote run copies the logs, the reports and the netlist back to
 \section{Results}
 \label{sec:syn_results}
 
-Table~\ref{tab:syn_results} gives the Genus 19.1 synthesis results in UMC
-130~nm, with the Faraday \sig{fsc0l\_d} 2009Q2v3.0 low-leakage library at the
-slow corner (1.08~V, 125~\textdegree C), an 8.2~ns clock (122~MHz) and the default
+Table~\ref{tab:syn_results} gives the Genus 23.1 synthesis results in TSMC
+65~nm GP, with the ARM \sig{sc-adv10} regular-$V_t$ library at the typical corner
+(1.0~V, 25~\textdegree C), a 2.5~ns clock (400~MHz) and the default
 parameters (binary32). The critical period is the clock period minus the worst
 slack. The power is estimated with the default switching activity, without
 simulation vectors.
@@ -48,14 +48,14 @@ simulation vectors.
 \begin{tabular}{|l|r|r|r|r|r|}
 \hline
 \rowcolor{ug-head}\bfseries Unit & \bfseries Cells & \bfseries Area ($\mu$m$^2$) & \bfseries Slack (ns) & \bfseries Period (ns) & \bfseries Power (mW) \\ \hline\hline
-\sig{fadd} & 1,239 & 15,843 & 0.003 & 8.20 & 0.8 \\ \hline
-\sig{fmul} & 2,931 & 37,324 & 0.001 & 8.20 & 1.5 \\ \hline
-\sig{fdivsqrt} & 2,854 & 31,930 & 0.000 & 8.20 & 2.3 \\ \hline
-\sig{fmac} & 7,703 & 84,739 & 0.000 & 8.20 & 8.5 \\ \hline
-\sig{fcvt} & 1,141 & 13,912 & 0.008 & 8.20 & 0.9 \\ \hline
-\sig{fpu} & 6,640 & 76,335 & 0.000 & 8.20 & 3.6 \\ \hline
+\sig{fadd} & 973 & 4,756 & 0.532 & 1.97 & 1.6 \\ \hline
+\sig{fmul} & 2,179 & 8,650 & 0.024 & 2.48 & 2.0 \\ \hline
+\sig{fdivsqrt} & 2,387 & 8,321 & 0.617 & 1.88 & 2.0 \\ \hline
+\sig{fmac} & 4,643 & 17,655 & 0.012 & 2.49 & 9.0 \\ \hline
+\sig{fcvt} & 1,182 & 4,373 & 0.140 & 2.36 & 1.5 \\ \hline
+\sig{fpu} & 4,481 & 17,904 & 0.035 & 2.47 & 5.7 \\ \hline
 \end{tabular}
-\caption{ASIC Synthesis Results at 122~MHz}
+\caption{ASIC Synthesis Results at 400~MHz}
 \label{tab:syn_results}
 \end{table}
 

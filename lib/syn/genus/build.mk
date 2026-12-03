@@ -3,6 +3,8 @@ SYN_USER=$(CADENCE_USER)
 SYN_SSH_FLAGS=$(CADENCE_SSH_FLAGS)
 SYN_SCP_FLAGS=$(CADENCE_SCP_FLAGS)
 SYN_SYNC_FLAGS=$(CADENCE_SYNC_FLAGS)
+# SYN_ENV: script sourced on the server before genus
+SYN_ENV=$(CADENCE_ENV)
 
 synth: $(VHDR) $(VSRC) config.tcl
 	genus -batch -files $(SYN_LIB)/genus/build.tcl -wait 10000
