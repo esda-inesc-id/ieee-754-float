@@ -8,7 +8,7 @@
 //
 // Supported formats: 6 <= data_w - exp_w <= 53, 2 <= exp_w <= 11, data_w <= 64. fmac and ffma
 // also take precisions data_w - exp_w from 2 (FP8 E5M2 and E4M3, FP4 E2M1) to 113, with
-// 2 <= exp_w <= 15 and data_w <= 128 (binary128), through the _w functions, whose
+// 2 <= exp_w <= 24 and data_w <= 128 (binary128), through the _w functions, whose
 // operands and results are raw encodings in the low data_w bits of an ieee754_u128.
 
 #ifndef IEEE754_MODEL_H
@@ -105,6 +105,9 @@ typedef struct ieee754_mac ieee754_mac;
 // (lguard_w + rguard_w + 2 * (data_w - exp_w) + 5 <= 256).
 ieee754_mac *ieee754_mac_new(int data_w, int exp_w, int lguard_w, int rguard_w);
 void ieee754_mac_free(ieee754_mac *mac);
+// A copy of the unit and its stream so far: finishing the copy gives the sum of the products
+// pushed until now, and the original stream goes on.
+ieee754_mac *ieee754_mac_copy(const ieee754_mac *mac);
 
 // Architecture studies only: the largest left shift of the accumulator normalization per
 // accumulation. The RTL shifts by 1 (the default); a step of at least the accumulator width

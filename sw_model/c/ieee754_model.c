@@ -613,10 +613,12 @@ struct ieee754_mac {
   mac_regs256 r2;
 };
 
-// fmac and ffma also take precisions down to 2 (FP8, FP4) and formats up to binary128
+// fmac and ffma also take precisions down to 2 (FP8, FP4), formats up to binary128 and
+// exponents up to 24 bits (the cores of other formats, e.g. PT-Float's 18 bits); the internal
+// exponents are 32-bit words
 static int mac_format_ok(int data_w, int exp_w) {
   int man_w = data_w - exp_w;
-  return data_w <= 128 && exp_w >= 2 && exp_w <= 15 && man_w >= 2 && man_w <= 113;
+  return data_w <= 128 && exp_w >= 2 && exp_w <= 24 && man_w >= 2 && man_w <= 113;
 }
 
 // The accumulator's exponent format and the exponent of a zero product: the one-cycle loop
@@ -653,6 +655,12 @@ ieee754_mac *ieee754_mac_new(int data_w, int exp_w, int lguard_w, int rguard_w) 
 }
 
 void ieee754_mac_free(ieee754_mac *mac) { free(mac); }
+
+ieee754_mac *ieee754_mac_copy(const ieee754_mac *mac) {
+  ieee754_mac *m = malloc(sizeof *m);
+  if (m) *m = *mac;
+  return m;
+}
 
 void ieee754_mac_set_step(ieee754_mac *mac, int step) { mac->c.step = step < 1 ? 1 : step; }
 
