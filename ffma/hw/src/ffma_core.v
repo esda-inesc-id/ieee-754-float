@@ -14,7 +14,12 @@ module ffma_core #(
    // unused, without logic, and no result is infinite. Their wrappers size EXP_W so that
    // every operand and product exponent (and ffma's result) is a normal exponent: no logic
    // for products out of that range
-   parameter FORMAT = 0
+   parameter FORMAT = 0,
+   // other formats: the largest exponent difference of the terms (as diff_exp below: the
+   // product's less c's, or c's less the product's less 1) that the wrapper's operands give;
+   // the alignment shifts no further, and only the bits such shifts drop make the sticky
+   // bit. 0: any difference (IEEE 754)
+   parameter DIFF_MAX = 0
 ) (
    input clk,
    input rst,
@@ -231,12 +236,18 @@ module ffma_core #(
    // more. So the top bit is dropped: c is taken one bit higher and shifted by the
    // difference, the product shifted by the difference less 1 (~(P - Q) = Q - P - 1). A
    // shift of SH_LIM or more leaves only the sticky bit.
-   localparam SH_LIM = 2 * MAN_W + EXTRA - 2;
+   // With DIFF_MAX (other formats), the shift saturates at DIFF_MAX when that is less: a
+   // larger difference has a zero term (whose exponent is arbitrary) as the smaller one.
+   localparam SH_FULL = 2 * MAN_W + EXTRA - 2;
+   localparam SH_LIM = (!IEEE && DIFF_MAX > 0 && DIFF_MAX < SH_FULL) ? DIFF_MAX : SH_FULL;
    localparam SH_W = $clog2(SH_LIM + 1);
    wire [2*MAN_W-1:0] small_m = comp ? {Q_man_reg, {MAN_W{1'b0}}} : P_man_reg;
    wire [DE_W-1:0] diff_exp = comp ? P_Q_exp : ~P_Q_exp;
    wire [SH_W-1:0] shift = (diff_exp > SH_LIM) ? SH_LIM[SH_W-1:0] : diff_exp[SH_W-1:0];
    wire [ACC_W+EXTRA-3:0] small_al;
+   // the sticky mask's width (other formats): small_m's bits j with j + EXTRA - 2 < shift,
+   // the ST_W low bits (j < SH_LIM - EXTRA + 2), all of small_m without DIFF_MAX
+   localparam ST_W = (SH_LIM - EXTRA + 2 < 2 * MAN_W) ? SH_LIM - EXTRA + 2 : 2 * MAN_W;
    generate
       if (IEEE) begin : gen_sticky_shift
          // the whole term shifted, the bits below the kept ones ORed (cheaper than a mask)
@@ -244,11 +255,17 @@ module ffma_core #(
          assign small_al = {small_in[2*MAN_W+SH_LIM-1-:2*MAN_W+EXTRA-2], |small_in[2*MAN_W-1:0]};
       end else begin : gen_sticky_mask
          // other formats leave the low bits of a whole shifted word never set (their products'
-         // low zeros): only the kept bits are shifted, and the sticky bit is small_m's bits j
-         // with j + EXTRA - 2 < shift, from a mask
+         // low zeros): only the kept bits are shifted, and the sticky bit comes from a mask
          wire [2*MAN_W+EXTRA-3:0] small_sh = {small_m, {(EXTRA - 2) {1'b0}}} >> shift;
-         wire [2*MAN_W+EXTRA-3:0] keep = {(2 * MAN_W + EXTRA - 2) {1'b1}} << shift;
-         assign small_al = {small_sh, |(small_m & ~keep[2*MAN_W+EXTRA-3:EXTRA-2])};
+         wire sticky;
+         if (ST_W > 0) begin : gen_sticky
+            wire [ST_W+EXTRA-3:0] keep = {(ST_W + EXTRA - 2) {1'b1}} << shift;
+            assign sticky = |(small_m[ST_W-1:0] & ~keep[ST_W+EXTRA-3:EXTRA-2]);
+         end else begin : gen_no_sticky
+            // no shift drops a bit
+            assign sticky = 1'b0;
+         end
+         assign small_al = {small_sh, sticky};
       end
    endgenerate
 
