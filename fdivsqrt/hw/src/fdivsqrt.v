@@ -151,7 +151,9 @@ module fdivsqrt #(
       .RSHIFT (1),
       .EXP_I_W(EXP_W + 1),
       .INV    (0),
-      .SPECIAL(0)
+      .SPECIAL(0),
+      // no quotient or root lies where tininess before and after rounding differ
+      .UNDERFLOW(1)
    ) pack0 (
       .clk(clk),
       .rst(rst),

@@ -18,7 +18,9 @@ module pack #(
    // 1: a negative mantissa is in one's complement; only fmac needs it
    parameter INV    = 0,
    // special values, as in unpack
-   parameter SPECIAL = 0
+   parameter SPECIAL = 0,
+   // underflow detection, as in round
+   parameter UNDERFLOW = 2
 ) (
    input clk,
    input rst,
@@ -110,7 +112,8 @@ module pack #(
       .EXP_W  (EXP_W),
       .EXP_I_W(R_EXP_W),
       .INV    (INV),
-      .SPECIAL(SPECIAL)
+      .SPECIAL(SPECIAL),
+      .UNDERFLOW(UNDERFLOW)
    ) round0 (
       .exponent_i(r_exp),
       .mantissa_i(r_man),

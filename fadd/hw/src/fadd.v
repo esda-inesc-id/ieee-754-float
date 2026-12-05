@@ -130,7 +130,9 @@ module fadd #(
       .LZC_W  ((MAN_W + EXTRA + 1)),
       .EXP_I_W(EXP_W + 1),
       .INV    (0),
-      .SPECIAL(0)
+      .SPECIAL(0),
+      // a tiny sum is exact: no underflow
+      .UNDERFLOW(0)
    ) pack0 (
       .clk(clk),
       .rst(rst),

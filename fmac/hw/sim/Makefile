@@ -36,8 +36,8 @@ streams-model: $(MAC_VECTORS)
 streams-clean:
 	@rm -f streams.tv streams.out streams.exp streams*.rpt fails_streams.tv
 
-# the proof of fmac_core1's fp4 coverage waivers (lib/sim/coverage_waivers.txt): every
-# state reachable from reset under any fp4 operands, and the bits ever set in it
+# every state of fmac_core1 reachable from reset under any fp4 operands, and the bits ever
+# set in it (it proved fp4's never-set sticky bits, since removed from the design)
 fp4-reach:
 	verilator --cc --exe --build -O2 --public-flat-rw -Wno-fatal -Wno-lint -GEXP_W=2 -GMAN_W=2 \
 	  --Mdir reach_dir --top-module fmac_core1 $(FPU_DIR)/fmac/hw/src/fmac_core1.v \

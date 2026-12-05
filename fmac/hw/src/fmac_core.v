@@ -18,7 +18,12 @@ module fmac_core #(
    // unused, without logic, and no result is infinite. Their wrappers size EXP_W so that
    // every operand and product exponent (and ffma's result) is a normal exponent: no logic
    // for products out of that range
-   parameter FORMAT = 0
+   parameter FORMAT = 0,
+   // test only, not for designs (FORMAT 2): each stream's sum starts at 1 * 2**(3 * 2**(EXP_W-1))
+   // (1), above every normal exponent, or at -1 * 2**0 (2), below every product, for tests
+   // of sums far above or below the products, which real streams reach only after
+   // billions of products or not at all; 0 (default) none
+   parameter PRELOAD = 0
 ) (
    input clk,
    input rst,
@@ -172,6 +177,11 @@ module fmac_core #(
    end
 
    localparam ACC_W = LGUARD_W + 1 + 2 * MAN_W + RGUARD_W;
+   // PRELOAD (above): the first accumulator of a stream starts there instead of at zero (the
+   // other one, which joins it at the end of the stream, starts at zero)
+   localparam PRE = PRELOAD != 0 && FORMAT == FORMAT_PTFLOAT;
+   localparam [EXP_W+1:0] PRE_EXP = PRELOAD == 2 ? 0 : 3 * 2 ** (EXP_W - 1);
+   localparam [ACC_W+1:0] PRE_MAN = {PRELOAD == 2 ? 4'b1111 : 4'b0001, {(ACC_W - 2) {1'b0}}};
 
    // Accumulation in 2's Complement
    wire [2*MAN_W-1:0] mul_man_c_ = mul_man_reg ^ {(2 * MAN_W) {mul_sign_reg}};
@@ -208,11 +218,11 @@ module fmac_core #(
    // left normalization: 1 bit, or up to STEP bits keeping two sign bits
    localparam STEP_LZ_W = $clog2(STEP + 2);
    wire [EXP_W+1:0] acc_exp_lsh;
-   wire [ACC_W+1:0] B_man_hi;
+   wire [ACC_W+1:0] B_man_c;
    generate
       if (STEP == 1) begin : gen_step1
          assign acc_exp_lsh = acc_exp_reg - 1'b1;
-         assign B_man_hi =
+         assign B_man_c =
             acc_clr ? {(ACC_W + 2) {1'b0}} :
             ovf_int ? {acc_man_reg[ACC_W+EXTRA], acc_fb} :
             undf_int ? {acc_fb[ACC_W-1:0], 2'b00} :
@@ -228,7 +238,7 @@ module fmac_core #(
          );
          wire [STEP_LZ_W-1:0] step_sh = step_lz - 1'b1;
          assign acc_exp_lsh = acc_exp_reg - step_sh;
-         assign B_man_hi =
+         assign B_man_c =
             acc_clr ? {(ACC_W + 2) {1'b0}} :
             ovf_int ? {acc_man_reg[ACC_W+EXTRA], acc_fb} :
             undf_int ? {acc_fb, 1'b0} << step_sh :
@@ -236,10 +246,22 @@ module fmac_core #(
       end
    endgenerate
 
-   wire [EXP_W+1:0] B_exp_int = acc_clr ? EXP_ZERO :
+   wire [EXP_W+1:0] B_exp_c = acc_clr ? EXP_ZERO :
       ovf_int ? acc_exp_reg + 1'b1 :
       undf_int ? acc_exp_lsh :
       acc_exp_reg;
+   wire [EXP_W+1:0] B_exp_int;
+   wire [ACC_W+1:0] B_man_hi;
+   generate
+      if (PRE) begin : gen_preload
+         wire first = valid_d2 & ~valid_d3;
+         assign B_exp_int = first ? PRE_EXP : B_exp_c;
+         assign B_man_hi = first ? PRE_MAN : B_man_c;
+      end else begin : gen_no_preload
+         assign B_exp_int = B_exp_c;
+         assign B_man_hi = B_man_c;
+      end
+   endgenerate
 
    wire comp;
    generate
@@ -264,16 +286,30 @@ module fmac_core #(
    wire [ACC_W+1:0] B_man = comp ? B_man_hi : A_man_pos;
    wire inv_int = ~comp & cin_int;
 
-   localparam STICKY_BITS = ACC_W + EXTRA + 2;
+   // from a shift of ACC_W + EXTRA on, every bit of the smaller addend is below the adder's
+   // EXTRA - 1 low bits, and only its sign is above them
+   localparam SH_LIM = ACC_W + EXTRA;
 
    // Align significants
    wire [EXP_W+1:0] diff_exp = A_exp - B_exp;
-   localparam SH_W = $clog2(STICKY_BITS + 1);
-   wire [SH_W-1:0] shift = (diff_exp > STICKY_BITS) ? STICKY_BITS[SH_W-1:0] : diff_exp[SH_W-1:0];
-   wire [ACC_W+1+STICKY_BITS:0] B_man_in = $signed({B_man, {STICKY_BITS{1'b0}}}) >>> shift;
-
-   // Sticky: the bits below the adder's EXTRA - 1 low bits
-   wire sticky = |B_man_in[STICKY_BITS+1-EXTRA:0];
+   localparam SH_W = $clog2(SH_LIM + 1);
+   wire [SH_W-1:0] shift = (diff_exp > SH_LIM) ? SH_LIM[SH_W-1:0] : diff_exp[SH_W-1:0];
+   // the bits shifted below the adder's EXTRA - 1 low bits make the sticky bit
+   wire [ACC_W+EXTRA:0] B_al;
+   generate
+      if (IEEE) begin : gen_sticky_shift
+         // the whole addend shifted, the bits below the cut ORed (cheaper than a mask)
+         wire [ACC_W+1+SH_LIM:0] B_man_in = $signed({B_man, {SH_LIM{1'b0}}}) >>> shift;
+         assign B_al = {B_man_in[ACC_W+1+SH_LIM-:ACC_W+EXTRA], |B_man_in[ACC_W+1:0]};
+      end else begin : gen_sticky_mask
+         // other formats leave the low bits of a whole shifted word never set (their products'
+         // low zeros and narrow exponent spans): only the kept bits are shifted, and the sticky
+         // bit is B_man's bits j with j + EXTRA - 2 < shift, from a mask
+         wire [ACC_W+EXTRA-1:0] B_man_sh = $signed({B_man, {(EXTRA - 2) {1'b0}}}) >>> shift;
+         wire [ACC_W+EXTRA-1:0] keep = {(ACC_W + EXTRA) {1'b1}} << shift;
+         assign B_al = {B_man_sh, |(B_man & ~keep[ACC_W+EXTRA-1:EXTRA-2])};
+      end
+   endgenerate
 
    // pipeline stage 3
    reg [EXP_W+1:0] A_exp_reg;
@@ -297,7 +333,7 @@ module fmac_core #(
          A_exp_reg <= A_exp;
          A_man_reg <= A_man;
 
-         B_man_reg <= {B_man_in[STICKY_BITS+2-EXTRA+:ACC_W+EXTRA], sticky};
+         B_man_reg <= B_al;
 
          cin       <= cin_int;
          inv       <= inv_int;

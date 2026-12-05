@@ -15,7 +15,11 @@ module round #(
    parameter INV    = 0,
    // special values, as in unpack: 0 IEEE; 1 FN and 2 FINITE have no infinities, so
    // overflow saturates to the largest finite number in every mode
-   parameter SPECIAL = 0
+   parameter SPECIAL = 0,
+   // underflow: 2 tininess after rounding; 1 tininess before rounding, for units whose
+   // results never lie where the two differ (fdivsqrt); 0 none, for units whose tiny
+   // results are exact (fadd), underflow_o at 0
+   parameter UNDERFLOW = 2
 ) (
    input [ EXP_I_W-1:0] exponent_i,
    input [DATA_W+3-1:0] mantissa_i,
@@ -75,19 +79,29 @@ module round #(
 
    // Tininess after rounding: the result is below the smallest normal number (a subnormal
    // mantissa, without the hidden bit), and rounding it to the precision of the normals
-   // (one bit finer: guard is its last bit) would not carry it up to the smallest normal
-   reg up_fine;
-   always @* begin
-      case (rnd_mode)
-         RTZ:     up_fine = 1'b0;
-         RDN:     up_fine = sign & (round_bit | sticky_bit);
-         RUP:     up_fine = ~sign & (round_bit | sticky_bit);
-         default: up_fine = round_bit;  // to nearest: the last bit, guard, is 1 here
-      endcase
-   end
-   wire tiny = ~mantissa_inv[DATA_W+3-1] &
-               ~((&mantissa_inv[DATA_W+3-2:3]) & guard_bit & up_fine);
-   assign underflow_o = tiny & inexact;
+   // (one bit finer: guard is its last bit) would not carry it up to the smallest normal.
+   // They differ only for a result in [2^emin - 2^(emin-p), 2^emin) (every fraction bit and
+   // guard set)
+   generate
+      if (UNDERFLOW == 2) begin : gen_uf_after
+         reg up_fine;
+         always @* begin
+            case (rnd_mode)
+               RTZ:     up_fine = 1'b0;
+               RDN:     up_fine = sign & (round_bit | sticky_bit);
+               RUP:     up_fine = ~sign & (round_bit | sticky_bit);
+               default: up_fine = round_bit;  // to nearest: the last bit, guard, is 1 here
+            endcase
+         end
+         wire tiny = ~mantissa_inv[DATA_W+3-1] &
+                     ~((&mantissa_inv[DATA_W+3-2:3]) & guard_bit & up_fine);
+         assign underflow_o = tiny & inexact;
+      end else if (UNDERFLOW == 1) begin : gen_uf_before
+         assign underflow_o = ~mantissa_inv[DATA_W+3-1] & inexact;
+      end else begin : gen_uf_none
+         assign underflow_o = 1'b0;
+      end
+   endgenerate
    assign inexact_o   = inexact | overflow;
    assign overflow_o  = overflow;
 

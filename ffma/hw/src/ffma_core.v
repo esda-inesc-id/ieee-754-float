@@ -230,16 +230,27 @@ module ffma_core #(
    // is 0 as a product, and the product is the smaller term only when the difference is 1 or
    // more. So the top bit is dropped: c is taken one bit higher and shifted by the
    // difference, the product shifted by the difference less 1 (~(P - Q) = Q - P - 1). A
-   // shift of SH_SAT or more leaves only the sticky bit.
-   localparam SH_MAX = 2 * MAN_W + EXTRA + 1;
-   localparam SH_SAT = SH_MAX - 1;
-   localparam SH_W = $clog2(SH_MAX);
+   // shift of SH_LIM or more leaves only the sticky bit.
+   localparam SH_LIM = 2 * MAN_W + EXTRA - 2;
+   localparam SH_W = $clog2(SH_LIM + 1);
    wire [2*MAN_W-1:0] small_m = comp ? {Q_man_reg, {MAN_W{1'b0}}} : P_man_reg;
    wire [DE_W-1:0] diff_exp = comp ? P_Q_exp : ~P_Q_exp;
-   wire [SH_W-1:0] shift = (diff_exp > SH_SAT) ? SH_SAT[SH_W-1:0] : diff_exp[SH_W-1:0];
-   wire [2*MAN_W+SH_MAX-2:0] small_in = {small_m, {(SH_MAX - 1) {1'b0}}} >> shift;
-   wire sticky = |small_in[SH_MAX-EXTRA:0];
-   wire [ACC_W+EXTRA-3:0] small_al = {small_in[2*MAN_W+SH_MAX-2:SH_MAX-EXTRA+1], sticky};
+   wire [SH_W-1:0] shift = (diff_exp > SH_LIM) ? SH_LIM[SH_W-1:0] : diff_exp[SH_W-1:0];
+   wire [ACC_W+EXTRA-3:0] small_al;
+   generate
+      if (IEEE) begin : gen_sticky_shift
+         // the whole term shifted, the bits below the kept ones ORed (cheaper than a mask)
+         wire [2*MAN_W+SH_LIM-1:0] small_in = {small_m, {SH_LIM{1'b0}}} >> shift;
+         assign small_al = {small_in[2*MAN_W+SH_LIM-1-:2*MAN_W+EXTRA-2], |small_in[2*MAN_W-1:0]};
+      end else begin : gen_sticky_mask
+         // other formats leave the low bits of a whole shifted word never set (their products'
+         // low zeros): only the kept bits are shifted, and the sticky bit is small_m's bits j
+         // with j + EXTRA - 2 < shift, from a mask
+         wire [2*MAN_W+EXTRA-3:0] small_sh = {small_m, {(EXTRA - 2) {1'b0}}} >> shift;
+         wire [2*MAN_W+EXTRA-3:0] keep = {(2 * MAN_W + EXTRA - 2) {1'b1}} << shift;
+         assign small_al = {small_sh, |(small_m & ~keep[2*MAN_W+EXTRA-3:EXTRA-2])};
+      end
+   endgenerate
 
    // pipeline stage 3: the terms in one's complement, completed by the carries
    reg [TE_W-1:0] S_exp_reg;

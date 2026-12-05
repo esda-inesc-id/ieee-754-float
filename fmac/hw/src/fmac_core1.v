@@ -17,7 +17,12 @@ module fmac_core1 #(
    // unused, without logic, and no result is infinite. Their wrappers size EXP_W so that
    // every operand and product exponent (and ffma's result) is a normal exponent: no logic
    // for products out of that range
-   parameter FORMAT = 0
+   parameter FORMAT = 0,
+   // test only, not for designs (FORMAT 2): each stream's sum starts at 1 * 2**(3 * 2**(EXP_W-1))
+   // (1), above every normal exponent, or at -1 * 2**0 (2), below every product, for tests
+   // of sums far above or below the products, which real streams reach only after
+   // billions of products or not at all; 0 (default) none
+   parameter PRELOAD = 0
 ) (
    input clk,
    input rst,
@@ -61,6 +66,11 @@ module fmac_core1 #(
    localparam XE = EXP_W < 5 ? 5 - EXP_W : 0;
    localparam AE_W = EXP_W + 2 + XE;
    localparam [AE_W-1:0] EXP_ZERO = -(2 ** EXP_W + 2 * MAN_W);
+   // the start of a stream's sum: zero (EXP_ZERO), or with PRELOAD (above)
+   localparam PRE = PRELOAD != 0 && FORMAT == FORMAT_PTFLOAT;
+   localparam [AE_W-1:0] CLR_EXP = !PRE ? EXP_ZERO : PRELOAD == 2 ? 0 : 3 * 2 ** (EXP_W - 1);
+   localparam [ACC_W+1:0] CLR_MAN = !PRE ? {(ACC_W + 2) {1'b0}} :
+      {PRELOAD == 2 ? 4'b1111 : 4'b0001, {(ACC_W - 2) {1'b0}}};
    localparam SUB = IEEE && SUBNORMALS;
    // a product's exponent: in IEEE 754 that of the accumulator, for products out of the
    // normal range and EXP_ZERO; in other formats a normal exponent, zero products flagged
@@ -127,12 +137,12 @@ module fmac_core1 #(
    // sign stands for both bits
    wire undf = (~^acc_man_reg[ACC_W+EXTRA-1-:2]) &
       (|{acc_man_reg[ACC_W+EXTRA], acc_man_reg[ACC_W+EXTRA-3:0]});
-   wire [AE_W-1:0] fb_exp = ~valid_d1 ? EXP_ZERO :
+   wire [AE_W-1:0] fb_exp = ~valid_d1 ? CLR_EXP :
       ovf ? acc_exp_reg + 1'b1 :
       undf ? acc_exp_reg - 1'b1 :
       acc_exp_reg;
    wire [ACC_W+1:0] fb_man_hi =
-      ~valid_d1 ? {(ACC_W + 2) {1'b0}} :
+      ~valid_d1 ? CLR_MAN :
       ovf ? {acc_man_reg[ACC_W+EXTRA], acc_fb} :
       undf ? {acc_fb[ACC_W-1:0], 2'b00} :
       {acc_fb, 1'b0};
@@ -148,9 +158,8 @@ module fmac_core1 #(
          assign small_exp = comp ? fb_exp : mul_exp;
       end else begin : gen_fmt_comp
          assign mul_exp = mul_exp_n;
-         wire [AE_W-1:0] mul_exp_a = {{(AE_W - EXP_W) {1'b0}}, mul_exp};
-         assign comp = ~mul_zero & ($signed(mul_exp_a) >= $signed(fb_exp));
-         assign big_exp = comp ? mul_exp_a : fb_exp;
+         assign comp = ~mul_zero & ($signed({{(AE_W - EXP_W) {1'b0}}, mul_exp}) >= $signed(fb_exp));
+         assign big_exp = comp ? {{(AE_W - EXP_W) {1'b0}}, mul_exp} : fb_exp;
          // below a product, the accumulator's exponent is a normal one (EXP_ZERO only for an
          // empty accumulator, whose significand is 0)
          assign small_exp = comp ? fb_exp[EXP_W-1:0] : mul_exp;
@@ -164,13 +173,30 @@ module fmac_core1 #(
       {{(LGUARD_W + 2) {1'b0}}, mul_man, {(RGUARD_W + 1) {1'b0}}};
    wire inv = ~comp & mul_sign;
 
-   localparam STICKY_BITS = ACC_W + EXTRA + 2;
-   localparam SH_W = $clog2(STICKY_BITS + 1);
+   // from a shift of ACC_W + EXTRA on, every bit of the smaller addend is below the adder's
+   // EXTRA - 1 low bits, and only its sign is above them
+   localparam SH_LIM = ACC_W + EXTRA;
+   localparam SH_W = $clog2(SH_LIM + 1);
    wire [AE_W-1:0] diff_exp = big_exp - small_exp;
-   wire [SH_W-1:0] shift = (diff_exp > STICKY_BITS) ? STICKY_BITS[SH_W-1:0] : diff_exp[SH_W-1:0];
-   wire [ACC_W+1+STICKY_BITS:0] small_in = $signed({small_man, {STICKY_BITS{1'b0}}}) >>> shift;
-   wire sticky = |small_in[STICKY_BITS+1-EXTRA:0];
-   wire [ACC_W+EXTRA:0] small_al = {small_in[STICKY_BITS+2-EXTRA+:ACC_W+EXTRA], sticky};
+   wire [SH_W-1:0] shift = (diff_exp > SH_LIM) ? SH_LIM[SH_W-1:0] : diff_exp[SH_W-1:0];
+   // the bits shifted below the adder's EXTRA - 1 low bits make the sticky bit
+   wire [ACC_W+EXTRA:0] small_al;
+   generate
+      if (IEEE && BIAS + MAN_W > EXTRA + 1) begin : gen_sticky_shift
+         // the whole addend shifted, the bits below the cut ORed (cheaper than a mask)
+         wire [ACC_W+1+SH_LIM:0] small_in = $signed({small_man, {SH_LIM{1'b0}}}) >>> shift;
+         assign small_al = {small_in[ACC_W+1+SH_LIM-:ACC_W+EXTRA], |small_in[ACC_W+1:0]};
+      end else begin : gen_sticky_mask
+         // other formats, and IEEE 754 formats whose sums are multiples of a quarter of the
+         // smallest subnormal (BIAS + MAN_W <= EXTRA + 1, FP4), leave the low bits of a whole
+         // shifted word never set (their products' low zeros, narrow exponent spans, coarse
+         // sums): only the kept bits are shifted, and the sticky bit is small_man's bits j
+         // with j + EXTRA - 2 < shift, from a mask
+         wire [ACC_W+EXTRA-1:0] small_sh = $signed({small_man, {(EXTRA - 2) {1'b0}}}) >>> shift;
+         wire [ACC_W+EXTRA-1:0] keep = {(ACC_W + EXTRA) {1'b1}} << shift;
+         assign small_al = {small_sh, |(small_man & ~keep[ACC_W+EXTRA-1:EXTRA-2])};
+      end
+   endgenerate
 
    // Accumulation; the +1 of a negative product's two's complement is the carry-in
    wire [ACC_W+EXTRA:0] acc_man = big_man + (small_al ^ {(ACC_W + EXTRA + 1) {inv}}) +
@@ -290,17 +316,27 @@ module fmac_core1 #(
          // wire
          wire [ACC_W+EXTRA+RSHIFT_LIM:0] man_rsht = $signed({acc_man_reg, {RSHIFT_LIM{1'b0}}}) >>>
             ((exp_diff2 > RSHIFT_LIM) ? RSHIFT_LIM[RSH_W-1:0] : exp_diff2[RSH_W-1:0]);
-         wire [ACC_W+EXTRA:0] man_rsht_st = {
-            man_rsht[ACC_W+EXTRA+RSHIFT_LIM:RSHIFT_LIM+1], |man_rsht[RSHIFT_LIM:0]
-         };
-         wire [ACC_W+EXTRA:0] man_norm = exp_diff2[AE_W-1] ?
-            {acc_man_reg[ACC_W+EXTRA-1:0], 1'b0} << lshift : man_rsht_st;
+         // the normalized accumulator above its last bit, which is 0 when shifted left and the
+         // sticky bit of the right shift otherwise
+         wire [ACC_W+EXTRA:1] man_norm = exp_diff2[AE_W-1] ?
+            acc_man_reg[ACC_W+EXTRA-1:0] << lshift : man_rsht[ACC_W+EXTRA+RSHIFT_LIM:RSHIFT_LIM+1];
 
          assign res_e   = acc_exp_reg - lshift + (OFFSET - 2);
          assign res_exp = res_exp_s;
-         assign res_man = {
-            man_norm[ACC_W+EXTRA-:MAN_W+EXTRA-1], |man_norm[ACC_W+EXTRA-(MAN_W+EXTRA-1):0]
-         };
+         // A sum is a multiple of the smallest product, the smallest subnormal squared, so a
+         // subnormal sum has no bit below its round bit when that is at least the round bit's
+         // weight, the smallest subnormal over 2**(EXTRA-1) (BIAS + MAN_W <= EXTRA + 1, as
+         // FP4 E2M1): no sticky bit of the right shift then
+         if (BIAS + MAN_W > EXTRA + 1) begin : gen_rsht_sticky
+            assign res_man = {
+               man_norm[ACC_W+EXTRA-:MAN_W+EXTRA-1],
+               |{man_norm[ACC_W+EXTRA-(MAN_W+EXTRA-1):1], ~exp_diff2[AE_W-1] & (|man_rsht[RSHIFT_LIM:0])}
+            };
+         end else begin : gen_no_rsht_sticky
+            assign res_man = {
+               man_norm[ACC_W+EXTRA-:MAN_W+EXTRA-1], |man_norm[ACC_W+EXTRA-(MAN_W+EXTRA-1):1]
+            };
+         end
       end else begin : gen_flush_out
          // full normalization; below the normal range (exp_diff > 0) the result is zero
          wire tiny = ~exp_diff[AE_W-1] & (exp_diff != 0);
