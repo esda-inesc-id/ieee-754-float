@@ -28,7 +28,12 @@ module fdivsqrt_core #(
    parameter EXP_W = 8,
    parameter MAN_W = 24,
    // 1: division and square root; 0: division only (fpu), without the root's logic
-   parameter SQRT  = 1
+   parameter SQRT  = 1,
+   // 1: IEEE 754's special values: infinities, signaling NaNs and signed zeros. 0: one
+   // unsigned zero and one (quiet) NaN, for wrappers of other formats (posit, PT-Float): the
+   // infinity and signaling-NaN inputs are unused, without logic, and no result is infinite
+   // (a nonzero number over zero is NaN, with res_dz)
+   parameter IEEE_SPECIALS = 1
 ) (
    input clk,
    input rst,
@@ -91,11 +96,23 @@ module fdivsqrt_core #(
    // division: a NaN, a zero for a zero dividend or a finite number over infinity, or an
    // infinity; square root: a NaN for a NaN or a negative number, the operand for an
    // infinity or a zero
-   wire div_nan = op_a_nan | op_b_nan | (op_a_inf & op_b_inf) | (op_a_zero & op_b_zero);
-   wire [1:0] div_kind = div_nan ? 2'b01 : (op_a_zero | op_b_inf) ? 2'b11 :
-                         (op_a_inf | op_b_zero) ? 2'b10 : 2'b00;
-   wire div_nv = op_a_snan | op_b_snan | (op_a_inf & op_b_inf) | (op_a_zero & op_b_zero);
-   wire div_dz = op_b_zero & ~op_a_zero & ~op_a_nan & ~op_a_inf;
+   wire [1:0] div_kind;
+   wire div_nv, div_dz;
+   generate
+      if (!IEEE_SPECIALS) begin : gen_no_specials
+         // a nonzero number over zero is NaR too (with division by zero): no infinity kind
+         wire div_nan = op_a_nan | op_b_nan | op_b_zero;
+         assign div_kind = div_nan ? 2'b01 : op_a_zero ? 2'b11 : 2'b00;
+         assign div_nv = op_a_zero & op_b_zero;
+         assign div_dz = op_b_zero & ~op_a_zero & ~op_a_nan;
+      end else begin : gen_ieee
+         wire div_nan = op_a_nan | op_b_nan | (op_a_inf & op_b_inf) | (op_a_zero & op_b_zero);
+         assign div_kind = div_nan ? 2'b01 : (op_a_zero | op_b_inf) ? 2'b11 :
+                           (op_a_inf | op_b_zero) ? 2'b10 : 2'b00;
+         assign div_nv = op_a_snan | op_b_snan | (op_a_inf & op_b_inf) | (op_a_zero & op_b_zero);
+         assign div_dz = op_b_zero & ~op_a_zero & ~op_a_nan & ~op_a_inf;
+      end
+   endgenerate
    // set in the generate block below, by the operation
    wire [2:0] special;
    wire nv, dz, sign_i;
@@ -132,7 +149,12 @@ module fdivsqrt_core #(
    reg  [FR:3] wc_hi;  // residual, carry word: bits 2 and 1 are always 0
    reg  wc0;
    reg  [MAN_W-1:0] d_man;  // the divisor's significand: d = d_man 2**-MAN_W
-   reg  [FR:1] q, qm;  // Q and Q - 4**-j; the last digit has weight 2**-(FR-1)
+   // Q and Q - 4**-j; the last digit has weight 2**-(FR-1). Q's bit FR (weight 1) only the
+   // root reaches: the quotient a/(4b) is below 1/2, so without SQRT Q has no bit FR (QM keeps
+   // it, for -1 modulo 2**(FR+1))
+   localparam Q_W = SQRT ? FR : FR - 1;
+   reg  [Q_W:1] q;
+   reg  [FR:1] qm;
    reg  [N-1:0] dig;  // one-hot: the digit computed, in bits 2k+2 and 2k+1 of Q
    reg  busy;
    reg  done;
@@ -148,7 +170,8 @@ module fdivsqrt_core #(
    // carry-in) for a positive digit
    wire [FR:0] t;
    wire [MAN_W+3:0] man;
-   wire [FR:0] w_final;
+   // the final residual's sign, and whether it is nonzero (the sticky bit)
+   wire w_neg;
    // the final Q (or QM): below 1, so bit FR is 0
    wire [FR-1:1] q_final;
    wire w_nz;
@@ -169,8 +192,8 @@ module fdivsqrt_core #(
 
    // the next residual (its sum word), Q and QM
    wire [FR:0] ws_next = {ws[FR-2:0], 2'b00} ^ {wc_hi[FR-2:3], 2'b00, wc0, 2'b00} ^ t;
-   wire [FR:1] q_next = (q_neg ? qm : q) | {1'b0, q_dig};
-   wire [FR:1] qm_next = (q_pos ? q : qm) | {1'b0, qm_dig};
+   wire [Q_W:1] q_next;  // set below, by SQRT
+   wire [FR:1] qm_next;  // set below, by SQRT
 
    generate
       if (SQRT) begin : gen_sqrt
@@ -217,9 +240,20 @@ module fdivsqrt_core #(
          reg sq_reg;
 
          wire sqrt_nan = op_a_nan | (op_a_sign & ~op_a_zero);
-         wire [1:0] sqrt_kind = sqrt_nan ? 2'b01 : op_a_inf ? 2'b10 : op_a_zero ? 2'b11 : 2'b00;
+         // the root's kind for a number neither a NaN, negative, nor a zero (an infinity
+         // gives an infinity), and its invalid operation for a signaling NaN
+         wire sqrt_inf;
+         wire sqrt_nv_snan;
+         if (!IEEE_SPECIALS) begin : gen_no_specials_sqrt
+            assign sqrt_inf = 1'b0;
+            assign sqrt_nv_snan = 1'b0;
+         end else begin : gen_ieee_sqrt
+            assign sqrt_inf = op_a_inf;
+            assign sqrt_nv_snan = op_a_snan;
+         end
+         wire [1:0] sqrt_kind = sqrt_nan ? 2'b01 : op_a_zero ? 2'b11 : {sqrt_inf, 1'b0};
          assign special = sqrt ? {sqrt_kind, op_a_sign} : {div_kind, op_a_sign ^ op_b_sign};
-         assign nv = sqrt ? op_a_snan | (op_a_sign & ~op_a_zero & ~op_a_nan) : div_nv;
+         assign nv = sqrt ? sqrt_nv_snan | (op_a_sign & ~op_a_zero & ~op_a_nan) : div_nv;
          assign dz = ~sqrt & div_dz;
          assign sign_i = ~sqrt & (op_a_sign ^ op_b_sign);
 
@@ -303,12 +337,12 @@ module fdivsqrt_core #(
          always @(posedge clk, posedge rst) begin
             if (rst) begin
                ws  <= {(FR + 1) {1'b0}};
-               q   <= {FR{1'b0}};
+               q   <= {Q_W{1'b0}};
                qm  <= {FR{1'b0}};
                dig <= {N{1'b0}};
             end else if (valid_i) begin
                ws  <= div_w0_f(a_n);
-               q   <= {FR{1'b0}};
+               q   <= {Q_W{1'b0}};
                qm  <= {1'b1, {(FR - 1) {1'b0}}};
                dig <= {1'b1, {(N - 1) {1'b0}}};
             end else if (busy) begin
@@ -375,9 +409,25 @@ module fdivsqrt_core #(
    end
 
    // The result: QM for a negative final residual, and the sticky bit
-   assign w_final = ws + {wc_hi, 2'b00, wc0};
-   assign q_final = w_final[FR] ? qm[FR-1:1] : q[FR-1:1];
-   assign w_nz = |w_final;
+   generate
+      if (SQRT) begin : gen_w_sqrt
+         assign qm_next = (q_pos ? q : qm) | {1'b0, qm_dig};
+         assign q_next = (q_neg ? qm : q) | {1'b0, q_dig};
+         wire [FR:0] w_final = ws + {wc_hi, 2'b00, wc0};
+         assign w_neg = w_final[FR];
+         assign w_nz = |w_final;
+      end else begin : gen_w_div
+         assign qm_next = (q_pos ? {1'b0, q} : qm) | {1'b0, qm_dig};
+         assign q_next = (q_neg ? qm[FR-1:1] : q) | q_dig;
+         // the division's residual is a multiple of 8 units (w[0] = a/8 and the multiples
+         // of d have no lower bits), so the words' low bits, ws[2:0] and {0, 0, wc0}, add to
+         // 0 or 8: ws[2:0] is 0 with wc0 0, 7 with wc0 1, and the carry into bit 3 is wc0
+         wire [FR:3] w_hi = ws[FR:3] + wc_hi + {{(FR - 3) {1'b0}}, wc0};
+         assign w_neg = w_hi[FR];
+         assign w_nz = |w_hi;
+      end
+   endgenerate
+   assign q_final = w_neg ? qm[FR-1:1] : q[FR-1:1];
    // the quotient (a / (4 b)) from 2**-2; its bits below the result, when there are any
    generate
       if (FR - MAN_W - 5 >= 1) begin : gen_div_low

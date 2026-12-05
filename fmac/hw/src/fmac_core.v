@@ -11,7 +11,11 @@ module fmac_core #(
    // 1: IEEE 754 with subnormals. 0: the operands are normalized or zero, and results below
    // the normal range are flushed to zero (posit, whose results never are; IEEE 754 with
    // flush to zero): no operand normalization and no right shift of the result
-   parameter SUBNORMALS = 1
+   parameter SUBNORMALS = 1,
+   // 1: IEEE 754's special values: infinities, signaling NaNs and signed zeros. 0: one
+   // unsigned zero and one (quiet) NaN, for wrappers of other formats (posit, PT-Float): the
+   // infinity and signaling-NaN inputs are unused, without logic, and no result is infinite
+   parameter IEEE_SPECIALS = 1
 ) (
    input clk,
    input rst,
@@ -308,40 +312,61 @@ module fmac_core #(
    // Special cases: sticky over one accumulation, aligned with the result
    localparam SPECIAL_DELAY = 6;
 
-   wire term_nan = op_a_nan | op_b_nan | (op_a_inf & op_b_zero) | (op_a_zero & op_b_inf);
-   wire term_inf = (op_a_inf | op_b_inf) & ~term_nan;
+   // {+0, -0, -inf, +inf, NaN}; without IEEE_SPECIALS {+0, -0, NaN}
+   localparam FL_W = IEEE_SPECIALS ? 5 : 3;
+   wire term_nan;
    wire term_sign = op_a_sign ^ op_b_sign;
    wire term_zero = (op_a_zero | op_b_zero) & ~term_nan;
-   wire [4:0] term_flags = {
-      term_zero & ~term_sign, term_zero & term_sign, term_inf & term_sign, term_inf & ~term_sign,
-      term_nan
-   };
+   wire [FL_W-1:0] term_flags;
+   generate
+      if (!IEEE_SPECIALS) begin : gen_no_specials_term
+         assign term_nan = op_a_nan | op_b_nan;
+         assign term_flags = {term_zero & ~term_sign, term_zero & term_sign, term_nan};
+      end else begin : gen_ieee_term
+         assign term_nan = op_a_nan | op_b_nan | (op_a_inf & op_b_zero) | (op_a_zero & op_b_inf);
+         wire term_inf = (op_a_inf | op_b_inf) & ~term_nan;
+         assign term_flags = {
+            term_zero & ~term_sign, term_zero & term_sign, term_inf & term_sign,
+            term_inf & ~term_sign, term_nan
+         };
+      end
+   endgenerate
 
-   reg [4:0] acc_flags;
-   reg [5*SPECIAL_DELAY-1:0] flags_pipe;
-   wire [4:0] acc_merge = {acc_flags[4:3] & term_flags[4:3], acc_flags[2:0] | term_flags[2:0]};
+   reg [FL_W-1:0] acc_flags;
+   reg [FL_W*SPECIAL_DELAY-1:0] flags_pipe;
+   wire [FL_W-1:0] acc_merge = {
+      acc_flags[FL_W-1-:2] & term_flags[FL_W-1-:2], acc_flags[FL_W-3:0] | term_flags[FL_W-3:0]
+   };
    always @(posedge clk, posedge rst) begin
       if (rst) begin
-         acc_flags  <= 5'b00000;
-         flags_pipe <= {(5 * SPECIAL_DELAY) {1'b0}};
+         acc_flags  <= {FL_W{1'b0}};
+         flags_pipe <= {(FL_W * SPECIAL_DELAY) {1'b0}};
       end else begin
          // NaN and infinities are sticky; a signed zero needs every term to be a zero
          // of that sign, so the result keeps that sign in every rounding mode
          if (valid_i) acc_flags <= valid_d1 ? acc_merge : term_flags;
-         flags_pipe <= {flags_pipe[5*SPECIAL_DELAY-6:0], acc_flags};
+         flags_pipe <= {flags_pipe[FL_W*SPECIAL_DELAY-FL_W-1:0], acc_flags};
       end
    end
 
-   wire [4:0] res_flags = flags_pipe[5*SPECIAL_DELAY-1-:5];
-   wire       res_nan = res_flags[0] | (res_flags[1] & res_flags[2]);
+   wire [FL_W-1:0] res_flags = flags_pipe[FL_W*SPECIAL_DELAY-1-:FL_W];
+   generate
+      if (!IEEE_SPECIALS) begin : gen_no_specials_special
+         // a NaN, or -0 or +0 for zeros of one sign
+         wire special = |res_flags;
+         assign res_special = {~special ? 2'b00 : res_flags[0] ? 2'b01 : 2'b11, res_flags[1]};
+      end else begin : gen_ieee_special
+         wire       res_nan = res_flags[0] | (res_flags[1] & res_flags[2]);
 
-   wire       special = |res_flags;
-   // a NaN, -0 or +0 for streams of signed zeros, or an infinity
-   wire       res_zero = res_flags[3] | res_flags[4];
-   assign res_special = {
-      ~special ? 2'b00 : res_nan ? 2'b01 : res_zero ? 2'b11 : 2'b10,
-      res_flags[3] | (~res_flags[4] & res_flags[2])
-   };
+         wire       special = |res_flags;
+         // a NaN, -0 or +0 for streams of signed zeros, or an infinity
+         wire       res_zero = res_flags[3] | res_flags[4];
+         assign res_special = {
+            ~special ? 2'b00 : res_nan ? 2'b01 : res_zero ? 2'b11 : 2'b10,
+            res_flags[3] | (~res_flags[4] & res_flags[2])
+         };
+      end
+   endgenerate
 
    // Convert final result to sign-magnitude
    wire res_sign_int = acc_man_reg[ACC_W+EXTRA];

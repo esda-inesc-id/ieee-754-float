@@ -2,7 +2,11 @@
 
 module fadd_core #(
    parameter EXP_W = 8,
-   parameter MAN_W = 24
+   parameter MAN_W = 24,
+   // 1: IEEE 754's special values: infinities, signaling NaNs and signed zeros. 0: one
+   // unsigned zero and one (quiet) NaN, for wrappers of other formats (posit, PT-Float): the
+   // infinity and signaling-NaN inputs are unused, without logic, and no result is infinite
+   parameter IEEE_SPECIALS = 1
 ) (
    input clk,
    input rst,
@@ -38,15 +42,25 @@ module fadd_core #(
 
 
    // Special cases
-   wire special_int = op_a_nan | op_a_inf | op_b_nan | op_b_inf;
-   wire inf_diff = op_a_inf & op_b_inf & (op_a_sign ^ op_b_sign);
    // a NaN, an infinity, or two zeros of the same sign, whose sum keeps that sign; zeros
    // of opposite signs cancel in the datapath
    wire zero_same = op_a_zero & op_b_zero & (op_a_sign == op_b_sign);
-   wire [2:0] res_special_int = {
-      special_int ? (op_a_nan | op_b_nan | inf_diff ? 2'b01 : 2'b10) : zero_same ? 2'b11 : 2'b00,
-      op_b_inf ? op_b_sign : op_a_sign
-   };
+   wire special_int;
+   wire [2:0] res_special_int;
+   generate
+      if (!IEEE_SPECIALS) begin : gen_no_specials
+         assign special_int = op_a_nan | op_b_nan;
+         assign res_special_int = {special_int ? 2'b01 : zero_same ? 2'b11 : 2'b00, op_a_sign};
+      end else begin : gen_ieee
+         wire inf_diff = op_a_inf & op_b_inf & (op_a_sign ^ op_b_sign);
+         assign special_int = op_a_nan | op_a_inf | op_b_nan | op_b_inf;
+         assign res_special_int = {
+            special_int ? (op_a_nan | op_b_nan | inf_diff ? 2'b01 : 2'b10) :
+                          zero_same ? 2'b11 : 2'b00,
+            op_b_inf ? op_b_sign : op_a_sign
+         };
+      end
+   endgenerate
 
    // A is the operand with the larger magnitude, so A - B is never negative
    wire comp = ({op_a_exp, op_a_man} >= {op_b_exp, op_b_man});

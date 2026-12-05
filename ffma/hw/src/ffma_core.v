@@ -8,7 +8,11 @@ module ffma_core #(
    parameter MAN_W      = 24,
    // 1: IEEE 754 with subnormals. 0: the operands are normalized or zero, and results below
    // the normal range are flushed to zero (as in fmac_core)
-   parameter SUBNORMALS = 1
+   parameter SUBNORMALS = 1,
+   // 1: IEEE 754's special values: infinities, signaling NaNs and signed zeros. 0: one
+   // unsigned zero and one (quiet) NaN, for wrappers of other formats (posit, PT-Float): the
+   // infinity and signaling-NaN inputs are unused, without logic, and no result is infinite
+   parameter IEEE_SPECIALS = 1
 ) (
    input clk,
    input rst,
@@ -238,32 +242,52 @@ module ffma_core #(
 
    // Special cases, aligned with the result
    localparam SPECIAL_DELAY = 5;
-   wire p_nan = op_a_nan | op_b_nan | (op_a_inf & op_b_zero) | (op_a_zero & op_b_inf);
-   wire p_inf = (op_a_inf | op_b_inf) & ~p_nan;
+   // {+0, -0, -inf, +inf, NaN}: a zero needs both terms to be zeros of that sign; without
+   // IEEE_SPECIALS
+   // {+0, NaN}: the addend's zero is unsigned, so the sum is never -0
+   localparam FL_W = IEEE_SPECIALS ? 5 : 2;
+   wire p_nan;
    wire p_sign = op_a_sign ^ op_b_sign;
    wire p_zero = (op_a_zero | op_b_zero) & ~p_nan;
-   // {+0, -0, -inf, +inf, NaN}: a zero needs both terms to be zeros of that sign
-   wire [4:0] flags = {
-      p_zero & ~p_sign & op_c_zero & ~op_c_sign, p_zero & p_sign & op_c_zero & op_c_sign,
-      (p_inf & p_sign) | (op_c_inf & op_c_sign), (p_inf & ~p_sign) | (op_c_inf & ~op_c_sign),
-      p_nan | op_c_nan
-   };
-   reg [5*SPECIAL_DELAY-1:0] flags_pipe;
+   wire [FL_W-1:0] flags;
+   generate
+      if (!IEEE_SPECIALS) begin : gen_no_specials_flags
+         assign p_nan = op_a_nan | op_b_nan;
+         assign flags = {p_zero & ~p_sign & op_c_zero, p_nan | op_c_nan};
+      end else begin : gen_ieee_flags
+         assign p_nan = op_a_nan | op_b_nan | (op_a_inf & op_b_zero) | (op_a_zero & op_b_inf);
+         wire p_inf = (op_a_inf | op_b_inf) & ~p_nan;
+         assign flags = {
+            p_zero & ~p_sign & op_c_zero & ~op_c_sign, p_zero & p_sign & op_c_zero & op_c_sign,
+            (p_inf & p_sign) | (op_c_inf & op_c_sign), (p_inf & ~p_sign) | (op_c_inf & ~op_c_sign),
+            p_nan | op_c_nan
+         };
+      end
+   endgenerate
+   reg [FL_W*SPECIAL_DELAY-1:0] flags_pipe;
    always @(posedge clk, posedge rst) begin
-      if (rst) flags_pipe <= {(5 * SPECIAL_DELAY) {1'b0}};
-      else flags_pipe <= {flags_pipe[5*SPECIAL_DELAY-6:0], flags};
+      if (rst) flags_pipe <= {(FL_W * SPECIAL_DELAY) {1'b0}};
+      else flags_pipe <= {flags_pipe[FL_W*SPECIAL_DELAY-FL_W-1:0], flags};
    end
 
-   wire [4:0] res_flags = flags_pipe[5*SPECIAL_DELAY-1-:5];
-   wire       res_nan = res_flags[0] | (res_flags[1] & res_flags[2]);
+   wire [FL_W-1:0] res_flags = flags_pipe[FL_W*SPECIAL_DELAY-1-:FL_W];
+   generate
+      if (!IEEE_SPECIALS) begin : gen_no_specials_special
+         // a NaN, or +0
+         wire special = |res_flags;
+         assign res_special = {~special ? 2'b00 : res_flags[0] ? 2'b01 : 2'b11, 1'b0};
+      end else begin : gen_ieee_special
+         wire       res_nan = res_flags[0] | (res_flags[1] & res_flags[2]);
 
-   wire       special = |res_flags;
-   // a NaN, -0 or +0 when both terms are zeros of one sign, or an infinity
-   wire       res_zero = res_flags[3] | res_flags[4];
-   assign res_special = {
-      ~special ? 2'b00 : res_nan ? 2'b01 : res_zero ? 2'b11 : 2'b10,
-      res_flags[3] | (~res_flags[4] & res_flags[2])
-   };
+         wire       special = |res_flags;
+         // a NaN, -0 or +0 when both terms are zeros of one sign, or an infinity
+         wire       res_zero = res_flags[3] | res_flags[4];
+         assign res_special = {
+            ~special ? 2'b00 : res_nan ? 2'b01 : res_zero ? 2'b11 : 2'b10,
+            res_flags[3] | (~res_flags[4] & res_flags[2])
+         };
+      end
+   endgenerate
 
    // Convert final result to sign-magnitude
    wire res_sign_int = acc_man_reg[ACC_W+EXTRA];
