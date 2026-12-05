@@ -3,10 +3,12 @@
 module fadd_core #(
    parameter EXP_W = 8,
    parameter MAN_W = 24,
-   // 1: IEEE 754's special values: infinities, signaling NaNs and signed zeros. 0: one
-   // unsigned zero and one (quiet) NaN, for wrappers of other formats (posit, PT-Float): the
-   // infinity and signaling-NaN inputs are unused, without logic, and no result is infinite
-   parameter IEEE_SPECIALS = 1
+   // the number format of the wrapper: 0 IEEE 754; 1 posit, 2 PT-Float (FORMAT_* below), each
+   // with one unsigned zero and one (quiet) NaN: the infinity and signaling-NaN inputs are
+   // unused, without logic, and no result is infinite. Their wrappers size EXP_W so that
+   // every operand and product exponent (and ffma's result) is a normal exponent: no logic
+   // for products out of that range
+   parameter FORMAT = 0
 ) (
    input clk,
    input rst,
@@ -38,6 +40,9 @@ module fadd_core #(
    output reg [MAN_W+3:0] res_man
 );
 
+   localparam FORMAT_IEEE = 0, FORMAT_POSIT = 1, FORMAT_PTFLOAT = 2;
+   localparam IEEE = FORMAT == FORMAT_IEEE;
+
    localparam EXTRA = 3;
 
 
@@ -48,7 +53,7 @@ module fadd_core #(
    wire special_int;
    wire [2:0] res_special_int;
    generate
-      if (!IEEE_SPECIALS) begin : gen_no_specials
+      if (!IEEE) begin : gen_no_specials
          assign special_int = op_a_nan | op_b_nan;
          assign res_special_int = {special_int ? 2'b01 : zero_same ? 2'b11 : 2'b00, op_a_sign};
       end else begin : gen_ieee

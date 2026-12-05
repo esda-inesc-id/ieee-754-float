@@ -6,10 +6,12 @@ module fmul_core #(
    parameter OUT_REG = 0,
    // 1 normalizes a subnormal operand, so the product needs at most a 1-bit left shift
    parameter PRENORM       = 0,
-   // 1: IEEE 754's special values: infinities, signaling NaNs and signed zeros. 0: one
-   // unsigned zero and one (quiet) NaN, for wrappers of other formats (posit, PT-Float): the
-   // infinity and signaling-NaN inputs are unused, without logic, and no result is infinite
-   parameter IEEE_SPECIALS = 1
+   // the number format of the wrapper: 0 IEEE 754; 1 posit, 2 PT-Float (FORMAT_* below), each
+   // with one unsigned zero and one (quiet) NaN: the infinity and signaling-NaN inputs are
+   // unused, without logic, and no result is infinite. Their wrappers size EXP_W so that
+   // every operand and product exponent (and ffma's result) is a normal exponent: no logic
+   // for products out of that range
+   parameter FORMAT = 0
 ) (
    input clk,
    input rst,
@@ -41,6 +43,9 @@ module fmul_core #(
    output [2*MAN_W-1:0] res_man
 );
 
+   localparam FORMAT_IEEE = 0, FORMAT_POSIT = 1, FORMAT_PTFLOAT = 2;
+   localparam IEEE = FORMAT == FORMAT_IEEE;
+
    localparam BIAS = 2 ** (EXP_W - 1) - 1;
 
    // Special cases
@@ -48,7 +53,7 @@ module fmul_core #(
    wire             special_int;
    wire [      1:0] kind_int;
    generate
-      if (!IEEE_SPECIALS) begin : gen_no_specials
+      if (!IEEE) begin : gen_no_specials
          assign special_int = op_a_nan | op_b_nan;
          assign kind_int = special_int ? 2'b01 : (op_a_zero | op_b_zero) ? 2'b11 : 2'b00;
       end else begin : gen_ieee

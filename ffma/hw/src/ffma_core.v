@@ -7,12 +7,14 @@ module ffma_core #(
    parameter EXP_W      = 8,
    parameter MAN_W      = 24,
    // 1: IEEE 754 with subnormals. 0: the operands are normalized or zero, and results below
-   // the normal range are flushed to zero (as in fmac_core)
+   // the normal range are flushed to zero (as in fmac_core). IEEE 754 only (FORMAT 0)
    parameter SUBNORMALS = 1,
-   // 1: IEEE 754's special values: infinities, signaling NaNs and signed zeros. 0: one
-   // unsigned zero and one (quiet) NaN, for wrappers of other formats (posit, PT-Float): the
-   // infinity and signaling-NaN inputs are unused, without logic, and no result is infinite
-   parameter IEEE_SPECIALS = 1
+   // the number format of the wrapper: 0 IEEE 754; 1 posit, 2 PT-Float (FORMAT_* below), each
+   // with one unsigned zero and one (quiet) NaN: the infinity and signaling-NaN inputs are
+   // unused, without logic, and no result is infinite. Their wrappers size EXP_W so that
+   // every operand and product exponent (and ffma's result) is a normal exponent: no logic
+   // for products out of that range
+   parameter FORMAT = 0
 ) (
    input clk,
    input rst,
@@ -45,10 +47,13 @@ module ffma_core #(
    output [       2:0] res_special,
 
    output reg               res_sign,
-   // never negative and below 2**(EXP_W+1)
-   output reg [    EXP_W:0] res_exp,
+   // never negative and below 2**(EXP_W+1); in other formats a normal exponent, EXP_W bits
+   output reg [(FORMAT == 0 ? EXP_W : EXP_W - 1):0] res_exp,
    output reg [MAN_W+3-1:0] res_man
 );
+
+   localparam FORMAT_IEEE = 0, FORMAT_POSIT = 1, FORMAT_PTFLOAT = 2;
+   localparam IEEE = FORMAT == FORMAT_IEEE;
 
    localparam EXTRA = 3;
    localparam LGUARD_W = 0;
@@ -57,6 +62,13 @@ module ffma_core #(
    localparam BIAS = 2 ** (EXP_W - 1) - 1;
    // exponent of a zero term: below any real one
    localparam [EXP_W+1:0] EXP_ZERO = -(2 ** EXP_W + 2 * MAN_W);
+   localparam SUB = IEEE && SUBNORMALS;
+   // the terms' exponents: in IEEE 754 two bits wider and signed, for products out of the
+   // normal range and EXP_ZERO; in other formats normal exponents, zero terms flagged
+   localparam TE_W = IEEE ? EXP_W + 2 : EXP_W;
+   // their difference, and the result's exponent
+   localparam DE_W = IEEE ? EXP_W + 2 : EXP_W + 1;
+   localparam RE_W = IEEE ? EXP_W + 1 : EXP_W;
 
    // pipeline stage 1
    reg A_sign_reg, B_sign_reg, C_sign_reg;
@@ -67,10 +79,10 @@ module ffma_core #(
    // the significands, normalized with subnormals so that subnormal operands keep full
    // precision, and the exponents of the product and of c
    wire [MAN_W-1:0] A_man_n, B_man_n, C_man_n;
-   wire [EXP_W+1:0] mul_exp_n, c_exp;
+   wire [TE_W-1:0] mul_exp_n, c_exp;
    localparam LZ_W = $clog2(MAN_W + 1);
    generate
-      if (SUBNORMALS) begin : gen_sub_in
+      if (SUB) begin : gen_sub_in
          wire [LZ_W-1:0] A_lz, B_lz, C_lz;
          cls #(
             .DATA_W(MAN_W)
@@ -112,8 +124,13 @@ module ffma_core #(
          assign A_man_n = op_a_man;
          assign B_man_n = op_b_man;
          assign C_man_n = op_c_man;
-         assign mul_exp_n = {2'd0, A_exp_reg1} + {2'd0, B_exp_reg1} - BIAS;
-         assign c_exp = ~|C_man_reg1 ? EXP_ZERO : {2'd0, C_exp_reg1};
+         if (IEEE) begin : gen_ieee_exp
+            assign mul_exp_n = {2'd0, A_exp_reg1} + {2'd0, B_exp_reg1} - BIAS;
+            assign c_exp = ~|C_man_reg1 ? EXP_ZERO : {2'd0, C_exp_reg1};
+         end else begin : gen_fmt_exp
+            assign mul_exp_n = A_exp_reg1 + B_exp_reg1 - BIAS[EXP_W-1:0];
+            assign c_exp = C_exp_reg1;
+         end
       end
    endgenerate
 
@@ -145,12 +162,19 @@ module ffma_core #(
 
    // Multiplication, and c as the product c*1.0
    wire mul_zero = ~(|A_man_reg1 & |B_man_reg1);
-   wire [EXP_W+1:0] mul_exp = mul_zero ? EXP_ZERO : mul_exp_n;
+   wire [TE_W-1:0] mul_exp;
+   generate
+      if (IEEE) begin : gen_ieee_mul_exp
+         assign mul_exp = mul_zero ? EXP_ZERO : mul_exp_n;
+      end else begin : gen_fmt_mul_exp
+         assign mul_exp = mul_exp_n;
+      end
+   endgenerate
    wire [2*MAN_W-1:0] mul_man = A_man_reg1 * B_man_reg1;
 
    // pipeline stage 2
    reg P_sign_reg, Q_sign_reg;
-   reg [EXP_W+1:0] P_exp_reg, Q_exp_reg;
+   reg [TE_W-1:0] P_exp_reg, Q_exp_reg;
    reg [2*MAN_W-1:0] P_man_reg;
    // c's significand; as a product c*1.0 it is {1'b0, Q_man_reg, MAN_W-1 zeros}
    reg [MAN_W-1:0] Q_man_reg;
@@ -159,8 +183,8 @@ module ffma_core #(
       if (rst) begin
          P_sign_reg <= 1'b0;
          Q_sign_reg <= 1'b0;
-         P_exp_reg  <= {(EXP_W + 2) {1'b0}};
-         Q_exp_reg  <= {(EXP_W + 2) {1'b0}};
+         P_exp_reg  <= {TE_W{1'b0}};
+         Q_exp_reg  <= {TE_W{1'b0}};
          P_man_reg  <= {(2 * MAN_W) {1'b0}};
          Q_man_reg  <= {MAN_W{1'b0}};
          valid_d2   <= 1'b0;
@@ -176,9 +200,27 @@ module ffma_core #(
    end
 
    // Alignment of the magnitudes: the smaller term is shifted right with a sticky bit
-   wire comp = $signed(P_exp_reg) >= $signed(Q_exp_reg);
-   wire [EXP_W+1:0] big_exp = comp ? P_exp_reg : Q_exp_reg;
-   wire [EXP_W+1:0] P_Q_exp = P_exp_reg - Q_exp_reg;
+   wire comp;
+   generate
+      if (IEEE) begin : gen_ieee_comp
+         assign comp = $signed(P_exp_reg) >= $signed(Q_exp_reg);
+      end else begin : gen_fmt_comp
+         // a zero term is the smaller one, whatever its exponent
+         reg P_zero_reg, Q_zero_reg;
+         always @(posedge clk, posedge rst) begin
+            if (rst) begin
+               P_zero_reg <= 1'b0;
+               Q_zero_reg <= 1'b0;
+            end else begin
+               P_zero_reg <= mul_zero;
+               Q_zero_reg <= ~|C_man_reg1;
+            end
+         end
+         assign comp = Q_zero_reg | (~P_zero_reg & (P_exp_reg >= Q_exp_reg));
+      end
+   endgenerate
+   wire [TE_W-1:0] big_exp = comp ? P_exp_reg : Q_exp_reg;
+   wire [DE_W-1:0] P_Q_exp = P_exp_reg - Q_exp_reg;
    wire [2*MAN_W-1:0] big_m = comp ? P_man_reg : {1'b0, Q_man_reg, {(MAN_W - 1) {1'b0}}};
    wire big_sign = comp ? P_sign_reg : Q_sign_reg;
    wire small_sign = comp ? Q_sign_reg : P_sign_reg;
@@ -193,19 +235,19 @@ module ffma_core #(
    localparam SH_SAT = SH_MAX - 1;
    localparam SH_W = $clog2(SH_MAX);
    wire [2*MAN_W-1:0] small_m = comp ? {Q_man_reg, {MAN_W{1'b0}}} : P_man_reg;
-   wire [EXP_W+1:0] diff_exp = comp ? P_Q_exp : ~P_Q_exp;
+   wire [DE_W-1:0] diff_exp = comp ? P_Q_exp : ~P_Q_exp;
    wire [SH_W-1:0] shift = (diff_exp > SH_SAT) ? SH_SAT[SH_W-1:0] : diff_exp[SH_W-1:0];
    wire [2*MAN_W+SH_MAX-2:0] small_in = {small_m, {(SH_MAX - 1) {1'b0}}} >> shift;
    wire sticky = |small_in[SH_MAX-EXTRA:0];
    wire [ACC_W+EXTRA-3:0] small_al = {small_in[2*MAN_W+SH_MAX-2:SH_MAX-EXTRA+1], sticky};
 
    // pipeline stage 3: the terms in one's complement, completed by the carries
-   reg [EXP_W+1:0] S_exp_reg;
+   reg [TE_W-1:0] S_exp_reg;
    reg [ACC_W+EXTRA:0] S_a_reg, S_b_reg;
    reg cin_a, cin_b, valid_d3;
    always @(posedge clk, posedge rst) begin
       if (rst) begin
-         S_exp_reg <= {(EXP_W + 2) {1'b0}};
+         S_exp_reg <= {TE_W{1'b0}};
          S_a_reg   <= {(ACC_W + EXTRA + 1) {1'b0}};
          S_b_reg   <= {(ACC_W + EXTRA + 1) {1'b0}};
          cin_a     <= 1'b0;
@@ -225,12 +267,12 @@ module ffma_core #(
    wire [ACC_W+EXTRA:0] acc_man = S_a_reg + S_b_reg + cin_a + cin_b;
 
    // pipeline stage 4
-   reg [EXP_W+1:0] acc_exp_reg;
+   reg [TE_W-1:0] acc_exp_reg;
    reg [ACC_W+EXTRA:0] acc_man_reg;
    reg valid_d4;
    always @(posedge clk, posedge rst) begin
       if (rst) begin
-         acc_exp_reg <= {(EXP_W + 2) {1'b0}};
+         acc_exp_reg <= {TE_W{1'b0}};
          acc_man_reg <= {(ACC_W + 1 + EXTRA) {1'b0}};
          valid_d4    <= 1'b0;
       end else begin
@@ -242,16 +284,15 @@ module ffma_core #(
 
    // Special cases, aligned with the result
    localparam SPECIAL_DELAY = 5;
-   // {+0, -0, -inf, +inf, NaN}: a zero needs both terms to be zeros of that sign; without
-   // IEEE_SPECIALS
-   // {+0, NaN}: the addend's zero is unsigned, so the sum is never -0
-   localparam FL_W = IEEE_SPECIALS ? 5 : 2;
+   // {+0, -0, -inf, +inf, NaN}: a zero needs both terms to be zeros of that sign; in other
+   // formats {+0, NaN}: the addend's zero is unsigned, so the sum is never -0
+   localparam FL_W = IEEE ? 5 : 2;
    wire p_nan;
    wire p_sign = op_a_sign ^ op_b_sign;
    wire p_zero = (op_a_zero | op_b_zero) & ~p_nan;
    wire [FL_W-1:0] flags;
    generate
-      if (!IEEE_SPECIALS) begin : gen_no_specials_flags
+      if (!IEEE) begin : gen_no_specials_flags
          assign p_nan = op_a_nan | op_b_nan;
          assign flags = {p_zero & ~p_sign & op_c_zero, p_nan | op_c_nan};
       end else begin : gen_ieee_flags
@@ -272,7 +313,7 @@ module ffma_core #(
 
    wire [FL_W-1:0] res_flags = flags_pipe[FL_W*SPECIAL_DELAY-1-:FL_W];
    generate
-      if (!IEEE_SPECIALS) begin : gen_no_specials_special
+      if (!IEEE) begin : gen_no_specials_special
          // a NaN, or +0
          wire special = |res_flags;
          assign res_special = {~special ? 2'b00 : res_flags[0] ? 2'b01 : 2'b11, 1'b0};
@@ -312,12 +353,20 @@ module ffma_core #(
       .data_out(lsc)
    );
 
-   wire [EXP_W+1:0] exp_diff = EXP_MIN[EXP_W+1:0] + 1'b1 - acc_exp_reg + lsc;
-
-   wire [EXP_W:0] exp_adjust;
+   wire [RE_W-1:0] exp_adjust;
    wire [MAN_W+EXTRA-1:0] man_adjust;
    generate
-      if (SUBNORMALS) begin : gen_sub_out
+      if (!IEEE) begin : gen_fmt_out
+         // full normalization: every nonzero result is a normal number (the wrapper's
+         // contract), and the wrapper's pack takes a zero significand for a zero, whatever the
+         // exponent, so nothing is flushed
+         wire [ACC_W+EXTRA-2:0] man_norm = (acc_man_reg[ACC_W+EXTRA-1:0] << lsc) >> 1;
+         assign exp_adjust = acc_exp_reg - lsc + (OFFSET - 2);
+         assign man_adjust = {
+            man_norm[ACC_W+EXTRA-2-:MAN_W+EXTRA-1], |man_norm[ACC_W+EXTRA-2-(MAN_W+EXTRA-1):0]
+         };
+      end else if (SUBNORMALS) begin : gen_sub_out
+         wire [EXP_W+1:0] exp_diff = EXP_MIN[EXP_W+1:0] + 1'b1 - acc_exp_reg + lsc;
          wire [EXP_W+1:0] exp_diff2 = EXP_MIN[EXP_W+1:0] - acc_exp_reg;
          wire [EXP_W+1:0] exp_diff2_1 = acc_exp_reg - EXP_MIN[EXP_W+1:0] - 1'b1;
 
@@ -341,6 +390,7 @@ module ffma_core #(
             man_norm[ACC_W+EXTRA-:MAN_W+EXTRA-1], |man_norm[ACC_W+EXTRA-(MAN_W+EXTRA-1):0]
          };
       end else begin : gen_flush_out
+         wire [EXP_W+1:0] exp_diff = EXP_MIN[EXP_W+1:0] + 1'b1 - acc_exp_reg + lsc;
          // full normalization; below the normal range (exp_diff > 0) the result is zero
          wire tiny = ~exp_diff[EXP_W+1] & (exp_diff != 0);
          wire [EXP_W:0] exp_norm = acc_exp_reg[EXP_W:0] - lsc + (OFFSET - 2);
@@ -361,7 +411,7 @@ module ffma_core #(
    always @(posedge clk, posedge rst) begin
       if (rst) begin
          res_sign <= 1'b0;
-         res_exp  <= {(EXP_W + 1) {1'b0}};
+         res_exp  <= {RE_W{1'b0}};
          res_man  <= {(MAN_W + EXTRA) {1'b0}};
          valid_o  <= 1'b0;
       end else begin

@@ -10,12 +10,14 @@ module fmac_core1 #(
    parameter LGUARD_W   = 0,
    parameter RGUARD_W   = 0,
    // 1: IEEE 754 with subnormals. 0: the operands are normalized or zero, and results below
-   // the normal range are flushed to zero (as in fmac_core)
+   // the normal range are flushed to zero (as in fmac_core). IEEE 754 only (FORMAT 0)
    parameter SUBNORMALS = 1,
-   // 1: IEEE 754's special values: infinities, signaling NaNs and signed zeros. 0: one
-   // unsigned zero and one (quiet) NaN, for wrappers of other formats (posit, PT-Float): the
-   // infinity and signaling-NaN inputs are unused, without logic, and no result is infinite
-   parameter IEEE_SPECIALS = 1
+   // the number format of the wrapper: 0 IEEE 754; 1 posit, 2 PT-Float (FORMAT_* below), each
+   // with one unsigned zero and one (quiet) NaN: the infinity and signaling-NaN inputs are
+   // unused, without logic, and no result is infinite. Their wrappers size EXP_W so that
+   // every operand and product exponent (and ffma's result) is a normal exponent: no logic
+   // for products out of that range
+   parameter FORMAT = 0
 ) (
    input clk,
    input rst,
@@ -46,6 +48,9 @@ module fmac_core1 #(
    output [MAN_W+3-1:0] res_man
 );
 
+   localparam FORMAT_IEEE = 0, FORMAT_POSIT = 1, FORMAT_PTFLOAT = 2;
+   localparam IEEE = FORMAT == FORMAT_IEEE;
+
    localparam EXTRA = 3;
    localparam BIAS = 2 ** (EXP_W - 1) - 1;
    // exponent of an empty accumulator or zero product: below any real product
@@ -56,6 +61,10 @@ module fmac_core1 #(
    localparam XE = EXP_W < 5 ? 5 - EXP_W : 0;
    localparam AE_W = EXP_W + 2 + XE;
    localparam [AE_W-1:0] EXP_ZERO = -(2 ** EXP_W + 2 * MAN_W);
+   localparam SUB = IEEE && SUBNORMALS;
+   // a product's exponent: in IEEE 754 that of the accumulator, for products out of the
+   // normal range and EXP_ZERO; in other formats a normal exponent, zero products flagged
+   localparam ME_W = IEEE ? AE_W : EXP_W;
 
    reg                  valid_d1;
    reg  [   AE_W-1:0]   acc_exp_reg;
@@ -63,10 +72,10 @@ module fmac_core1 #(
 
    // Exact product of the normalized significands, in two's complement
    wire [MAN_W-1:0] a_man, b_man;
-   wire [AE_W-1:0] mul_exp_n;
+   wire [ME_W-1:0] mul_exp_n;
    localparam LZ_W = $clog2(MAN_W + 1);
    generate
-      if (SUBNORMALS) begin : gen_sub_in
+      if (SUB) begin : gen_sub_in
          wire [LZ_W-1:0] a_lz, b_lz;
          cls #(
             .DATA_W(MAN_W)
@@ -87,15 +96,21 @@ module fmac_core1 #(
       end else begin : gen_norm_in
          assign a_man = op_a_man;
          assign b_man = op_b_man;
-         assign mul_exp_n = {{(AE_W - EXP_W) {1'b0}}, op_a_exp} +
-            {{(AE_W - EXP_W) {1'b0}}, op_b_exp} - BIAS;
+         if (IEEE) begin : gen_ieee_exp
+            assign mul_exp_n = {{(AE_W - EXP_W) {1'b0}}, op_a_exp} +
+               {{(AE_W - EXP_W) {1'b0}}, op_b_exp} - BIAS;
+         end else begin : gen_fmt_exp
+            assign mul_exp_n = op_a_exp + op_b_exp - BIAS[EXP_W-1:0];
+         end
       end
    endgenerate
 
    wire mul_sign = op_a_sign ^ op_b_sign;
    wire mul_zero = ~(|a_man & |b_man);
-   // a zero product must not take part in the alignment
-   wire [AE_W-1:0] mul_exp = mul_zero ? EXP_ZERO : mul_exp_n;
+   // a zero product must not take part in the alignment: in IEEE 754 it takes EXP_ZERO, in
+   // other formats it is the smaller addend, whatever its exponent
+   wire [ME_W-1:0] mul_exp;
+   wire comp;
    wire [2*MAN_W-1:0] mul_man = a_man * b_man;
    wire [2*MAN_W-1:0] mul_man_c_ = mul_man ^ {(2 * MAN_W) {mul_sign}};
    wire [ACC_W+EXTRA:0] mul_man_c = {
@@ -123,9 +138,24 @@ module fmac_core1 #(
       {acc_fb, 1'b0};
 
    // Alignment of the smaller addend, with a sticky bit
-   wire comp = $signed(mul_exp) >= $signed(fb_exp);  // exponents can be negative
-   wire [AE_W-1:0] big_exp = comp ? mul_exp : fb_exp;
-   wire [AE_W-1:0] small_exp = comp ? fb_exp : mul_exp;
+   wire [AE_W-1:0] big_exp;
+   wire [ME_W-1:0] small_exp;
+   generate
+      if (IEEE) begin : gen_ieee_comp
+         assign mul_exp = mul_zero ? EXP_ZERO : mul_exp_n;
+         assign comp = $signed(mul_exp) >= $signed(fb_exp);  // exponents can be negative
+         assign big_exp = comp ? mul_exp : fb_exp;
+         assign small_exp = comp ? fb_exp : mul_exp;
+      end else begin : gen_fmt_comp
+         assign mul_exp = mul_exp_n;
+         wire [AE_W-1:0] mul_exp_a = {{(AE_W - EXP_W) {1'b0}}, mul_exp};
+         assign comp = ~mul_zero & ($signed(mul_exp_a) >= $signed(fb_exp));
+         assign big_exp = comp ? mul_exp_a : fb_exp;
+         // below a product, the accumulator's exponent is a normal one (EXP_ZERO only for an
+         // empty accumulator, whose significand is 0)
+         assign small_exp = comp ? fb_exp[EXP_W-1:0] : mul_exp;
+      end
+   endgenerate
    wire [ACC_W+EXTRA:0] big_man = comp ? mul_man_c : {fb_man_hi, {(EXTRA - 1) {1'b0}}};
    // a negative product that is the smaller addend is aligned as a magnitude and negated
    // after the shift (sticky included), so the carry-in completes its two's complement
@@ -161,14 +191,14 @@ module fmac_core1 #(
    end
 
    // Special cases over the stream
-   // {+0, -0, -inf, +inf, NaN}; without IEEE_SPECIALS {+0, -0, NaN}
-   localparam FL_W = IEEE_SPECIALS ? 5 : 3;
+   // {+0, -0, -inf, +inf, NaN}; in other formats {+0, -0, NaN}
+   localparam FL_W = IEEE ? 5 : 3;
    wire term_nan;
    wire term_sign = op_a_sign ^ op_b_sign;
    wire term_zero = (op_a_zero | op_b_zero) & ~term_nan;
    wire [FL_W-1:0] term_flags;
    generate
-      if (!IEEE_SPECIALS) begin : gen_no_specials_term
+      if (!IEEE) begin : gen_no_specials_term
          assign term_nan = op_a_nan | op_b_nan;
          assign term_flags = {term_zero & ~term_sign, term_zero & term_sign, term_nan};
       end else begin : gen_ieee_term
@@ -196,7 +226,7 @@ module fmac_core1 #(
    end
 
    generate
-      if (!IEEE_SPECIALS) begin : gen_no_specials_special
+      if (!IEEE) begin : gen_no_specials_special
          // a NaN, or -0 or +0 for zeros of one sign
          wire special = |acc_flags;
          assign res_special = {~special ? 2'b00 : acc_flags[0] ? 2'b01 : 2'b11, acc_flags[1]};
@@ -249,7 +279,7 @@ module fmac_core1 #(
          assign res_exp_s = res_e[EXP_W:0];
       end
 
-      if (SUBNORMALS) begin : gen_sub_out
+      if (SUB) begin : gen_sub_out
          wire [AE_W-1:0] exp_diff2 = EXP_MIN[AE_W-1:0] - acc_exp_reg;
          wire [AE_W-1:0] exp_diff2_1 = acc_exp_reg - EXP_MIN[AE_W-1:0] - 1'b1;
          // the left shift less 1
