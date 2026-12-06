@@ -59,7 +59,7 @@ module fmac_core #(
 
    localparam EXTRA = 3;
 
-   localparam BIAS = 2 ** (EXP_W - 1) - 1;
+   localparam [EXP_W:0] BIAS = {2'b0, {(EXP_W - 1) {1'b1}}};
 
    // exponent of an empty accumulator or zero product: below any real product
    localparam [EXP_W+1:0] EXP_ZERO = -(2 ** EXP_W + 2 * MAN_W);
@@ -180,7 +180,7 @@ module fmac_core #(
    // PRELOAD (above): the first accumulator of a stream starts there instead of at zero (the
    // other one, which joins it at the end of the stream, starts at zero)
    localparam PRE = PRELOAD != 0 && FORMAT == FORMAT_PTFLOAT;
-   localparam [EXP_W+1:0] PRE_EXP = PRELOAD == 2 ? 0 : 3 * 2 ** (EXP_W - 1);
+   localparam [EXP_W+1:0] PRE_EXP = PRELOAD == 2 ? 0 : {2'b11, {(EXP_W - 1) {1'b0}}};
    localparam [ACC_W+1:0] PRE_MAN = {PRELOAD == 2 ? 4'b1111 : 4'b0001, {(ACC_W - 2) {1'b0}}};
 
    // Accumulation in 2's Complement

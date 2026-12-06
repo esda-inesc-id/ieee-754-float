@@ -46,7 +46,7 @@ module fmul_core #(
    localparam FORMAT_IEEE = 0, FORMAT_POSIT = 1, FORMAT_PTFLOAT = 2;
    localparam IEEE = FORMAT == FORMAT_IEEE;
 
-   localparam BIAS = 2 ** (EXP_W - 1) - 1;
+   localparam [EXP_W:0] BIAS = {2'b0, {(EXP_W - 1) {1'b1}}};
 
    // Special cases
    // kind, as in pack: a NaN, an infinity, or a zero for a zero operand

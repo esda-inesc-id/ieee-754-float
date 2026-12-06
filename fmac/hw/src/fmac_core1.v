@@ -57,7 +57,7 @@ module fmac_core1 #(
    localparam IEEE = FORMAT == FORMAT_IEEE;
 
    localparam EXTRA = 3;
-   localparam BIAS = 2 ** (EXP_W - 1) - 1;
+   localparam [EXP_W:0] BIAS = {2'b0, {(EXP_W - 1) {1'b1}}};
    // exponent of an empty accumulator or zero product: below any real product
    localparam ACC_W = LGUARD_W + 1 + 2 * MAN_W + RGUARD_W;
    // Accumulator exponent: signed, two bits wider than the format's, and wider still for
@@ -68,7 +68,7 @@ module fmac_core1 #(
    localparam [AE_W-1:0] EXP_ZERO = -(2 ** EXP_W + 2 * MAN_W);
    // the start of a stream's sum: zero (EXP_ZERO), or with PRELOAD (above)
    localparam PRE = PRELOAD != 0 && FORMAT == FORMAT_PTFLOAT;
-   localparam [AE_W-1:0] CLR_EXP = !PRE ? EXP_ZERO : PRELOAD == 2 ? 0 : 3 * 2 ** (EXP_W - 1);
+   localparam [AE_W-1:0] CLR_EXP = !PRE ? EXP_ZERO : PRELOAD == 2 ? 0 : {2'b11, {(EXP_W - 1) {1'b0}}};
    localparam [ACC_W+1:0] CLR_MAN = !PRE ? {(ACC_W + 2) {1'b0}} :
       {PRELOAD == 2 ? 4'b1111 : 4'b0001, {(ACC_W - 2) {1'b0}}};
    localparam SUB = IEEE && SUBNORMALS;

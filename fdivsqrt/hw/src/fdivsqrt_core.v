@@ -81,7 +81,7 @@ module fdivsqrt_core #(
    localparam FORMAT_IEEE = 0, FORMAT_POSIT = 1, FORMAT_PTFLOAT = 2;
    localparam IEEE = FORMAT == FORMAT_IEEE;
 
-   localparam BIAS = 2 ** (EXP_W - 1) - 1;
+   localparam [EXP_W:0] BIAS = {2'b0, {(EXP_W - 1) {1'b1}}};
    localparam N = MAN_W < 5 ? 5 : (MAN_W + 5) / 2;
    localparam FR = 2 * N + 1;
    localparam LZ_W = $clog2(MAN_W + 1);
