@@ -36,13 +36,4 @@ streams-model: $(MAC_VECTORS)
 streams-clean:
 	@rm -f streams.tv streams.out streams.exp streams*.rpt fails_streams.tv
 
-# every state of fmac_core1 reachable from reset under any fp4 operands, and the bits ever
-# set in it (it proved fp4's never-set sticky bits, since removed from the design)
-fp4-reach:
-	verilator --cc --exe --build -O2 --public-flat-rw -Wno-fatal -Wno-lint -GEXP_W=2 -GMAN_W=2 \
-	  --Mdir reach_dir --top-module fmac_core1 $(FPU_DIR)/fmac/hw/src/fmac_core1.v \
-	  $(FPU_DIR)/lib/src/cls.v src/fp4_reach.cpp -o fp4_reach > /dev/null
-	reach_dir/fp4_reach
-	@rm -rf reach_dir
-
-.PHONY: streams streams-model streams-clean fp4-reach
+.PHONY: streams streams-model streams-clean
