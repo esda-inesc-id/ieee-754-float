@@ -31,21 +31,21 @@ static word FN(shift_right_signed_w)(word value, int width, uint32_t shift) {
 typedef struct {
   uint32_t a_lz, b_lz;
   int a_sign, b_sign;
-  uint32_t a_exp, b_exp;
+  exp_t a_exp, b_exp;
   u128 a_man, b_man;
   int valid_d1;
 
   int mul_sign;
-  uint32_t mul_exp;
+  exp_t mul_exp;
   word mul_man;
   int valid_d2;
 
-  uint32_t align_exp;
+  exp_t align_exp;
   word align_a, align_b;
   int cin;
   int valid_d3;
 
-  uint32_t acc_exp, acc_exp2;
+  exp_t acc_exp, acc_exp2;
   word acc_man, acc_man2;
   int valid_d4, valid_d5, valid_d6;
 
@@ -53,7 +53,7 @@ typedef struct {
   unsigned flags_pipe[6];
 
   int res_sign;
-  uint32_t res_exp;
+  exp_t res_exp;
   u128 res_man;
   int valid_o;
 } REGS;
@@ -77,24 +77,24 @@ static word FN(mac_acc_fb)(const mac_cfg *m, const REGS *r) {
 }
 
 // Normalization of the accumulator into res_exp and res_man.
-static void FN(mac_normalize)(const mac_cfg *m, const REGS *r, uint32_t *exp_o, u128 *man_o) {
+static void FN(mac_normalize)(const mac_cfg *m, const REGS *r, exp_t *exp_o, u128 *man_o) {
   const format *f = &m->f;
   const format *ae = &m->af;  // accumulator exponents
   int word_w = m->word_w;
   word acc_man = r->acc_man;
   int sign = wf(_bit)(acc_man, word_w - 1);
-  uint32_t acc_exp = r->acc_exp;
+  exp_t acc_exp = r->acc_exp;
 
-  uint32_t exp_min = (0u - (uint32_t)(m->lguard_w + 2)) & ae->exp_mask;
-  uint32_t offset = (uint32_t)m->lguard_w + 4;
-  uint32_t rshift_lim = (uint32_t)f->man_w + 2;
-  uint32_t lsc = FN(count_leading_w)(acc_man, word_w, sign);
+  exp_t exp_min = (0 - (exp_t)(m->lguard_w + 2)) & ae->exp_mask;
+  exp_t offset = (exp_t)m->lguard_w + 4;
+  exp_t rshift_lim = (exp_t)f->man_w + 2;
+  exp_t lsc = FN(count_leading_w)(acc_man, word_w, sign);
 
-  uint32_t exp_diff = (exp_min - acc_exp + lsc) & ae->exp_mask;
-  uint32_t exp_diff2 = (exp_min - acc_exp) & ae->exp_mask;
-  uint32_t exp_diff2_1 = (acc_exp - exp_min) & ae->exp_mask;
-  uint32_t lshift = (exp_negative(ae, exp_diff) ? lsc : exp_diff2_1) & ae->exp_mask;
-  uint32_t rshift = exp_diff2 > rshift_lim ? rshift_lim : exp_diff2;
+  exp_t exp_diff = (exp_min - acc_exp + lsc) & ae->exp_mask;
+  exp_t exp_diff2 = (exp_min - acc_exp) & ae->exp_mask;
+  exp_t exp_diff2_1 = (acc_exp - exp_min) & ae->exp_mask;
+  exp_t lshift = (exp_negative(ae, exp_diff) ? lsc : exp_diff2_1) & ae->exp_mask;
+  exp_t rshift = exp_diff2 > rshift_lim ? rshift_lim : exp_diff2;
   if (!m->subnormals) {
     // SUBNORMALS 0: below the normal range (exp_diff > 0) the result is zero; otherwise
     // full normalization, a left shift by the leading sign bits
@@ -108,17 +108,17 @@ static void FN(mac_normalize)(const mac_cfg *m, const REGS *r, uint32_t *exp_o, 
 
   word man_norm;
   if (!m->subnormals || exp_negative(ae, exp_diff2)) {
-    man_norm = wf(_and)(wf(_shl)(acc_man, lshift), wf(_mask)(word_w));
+    man_norm = wf(_and)(wf(_shl)(acc_man, lshift > (exp_t)word_w ? (uint32_t)word_w : (uint32_t)lshift), wf(_mask)(word_w));
   } else {
-    word shifted = FN(shift_right_signed_w)(acc_man, word_w, rshift);
+    word shifted = FN(shift_right_signed_w)(acc_man, word_w, (uint32_t)rshift);
     int sticky = wf(_bit)(shifted, 0) || wf(_nz)(wf(_and)(acc_man, wf(_mask)((int)rshift)));
     man_norm = wf(_or)(wf(_and)(shifted, wf(_not)(wf(_from)(1))), wf(_from)((u128)sticky));
   }
 
-  uint32_t e = (acc_exp + (~lshift & ae->exp_mask) + offset) & ae->exp_mask;
+  exp_t e = (acc_exp + (~lshift & ae->exp_mask) + offset) & ae->exp_mask;
   // with a wider accumulator exponent, from 2**(exp_w+1)-1 up the result's exponent
   // saturates at 2**(exp_w+1)-2, an overflow for pack (fmac_core1.v)
-  uint32_t exp_top = (1u << (f->exp_w + 1)) - 1;
+  exp_t exp_top = (1ull << (f->exp_w + 1)) - 1;
   *exp_o = (ae->exp_w > f->exp_w && (e >> (f->exp_w + 1) || (e & exp_top) == exp_top)) ? exp_top - 1 : e;
   int low_w = word_w - f->man_w - 2;
   u128 top = wf(_lo)(wf(_and)(wf(_shr)(man_norm, (uint32_t)low_w), wf(_mask)(f->man_w + 2)));
@@ -135,7 +135,7 @@ static word FN(mac_product)(const mac_cfg *m, word man) {
 // The accumulator fed back: rounded, then shifted by at most one bit right or up to step
 // bits left, or cleared at the start of a stream. prod: a product is being accumulated
 // (statistics).
-static void FN(mac_feedback)(mac_cfg *m, const REGS *r, int clr, int prod, uint32_t *exp_o, word *man_o) {
+static void FN(mac_feedback)(mac_cfg *m, const REGS *r, int clr, int prod, exp_t *exp_o, word *man_o) {
   const format *ae = &m->af;  // accumulator exponents
   int word_w = m->word_w;
   int acc_top = wf(_bit)(r->acc_man, word_w - 1);
@@ -171,21 +171,21 @@ static void FN(mac_feedback)(mac_cfg *m, const REGS *r, int clr, int prod, uint3
 // one's complement plus the adder's carry-in (a_neg): before the shift when it is the
 // larger addend, after the shift (sticky bit included) when it is the smaller one, so
 // that the carry-in always lands on its least significant bit.
-static void FN(mac_align)(const mac_cfg *m, uint32_t a_exp, word a_man, int a_neg, uint32_t b_exp, word b_man,
-                          uint32_t *exp_o, word *big_o, word *small_o) {
+static void FN(mac_align)(const mac_cfg *m, exp_t a_exp, word a_man, int a_neg, exp_t b_exp, word b_man,
+                          exp_t *exp_o, word *big_o, word *small_o) {
   const format *ae = &m->af;  // accumulator exponents
   int word_w = m->word_w;
   int comp = exp_signed(ae, a_exp) >= exp_signed(ae, b_exp);
-  uint32_t small_exp = comp ? b_exp : a_exp;
+  exp_t small_exp = comp ? b_exp : a_exp;
   word small_man = comp ? b_man : a_man;
   word ones = wf(_mask)(word_w);
   *exp_o = comp ? a_exp : b_exp;
   *big_o = comp ? (a_neg ? wf(_and)(wf(_not)(a_man), ones) : a_man) : b_man;
-  uint32_t sticky_w = ((uint32_t)m->acc_w + EXTRA + 2) & ae->exp_mask;
-  uint32_t diff_exp = (*exp_o - small_exp) & ae->exp_mask;
-  uint32_t shift = diff_exp > sticky_w ? sticky_w : diff_exp;
-  word shifted = FN(shift_right_signed_w)(small_man, word_w, shift);
-  int low_w = shift > (uint32_t)word_w ? word_w : (int)shift;
+  exp_t sticky_w = ((exp_t)m->acc_w + EXTRA + 2) & ae->exp_mask;
+  exp_t diff_exp = (*exp_o - small_exp) & ae->exp_mask;
+  exp_t shift = diff_exp > sticky_w ? sticky_w : diff_exp;
+  word shifted = FN(shift_right_signed_w)(small_man, word_w, (uint32_t)shift);
+  int low_w = shift > (exp_t)word_w ? word_w : (int)shift;
   int sticky = wf(_bit)(shifted, 0) || wf(_nz)(wf(_and)(small_man, wf(_mask)(low_w)));
   *small_o = wf(_or)(wf(_and)(shifted, wf(_not)(wf(_from)(1))), wf(_from)((u128)sticky));
   if (!comp && a_neg) *small_o = wf(_and)(wf(_not)(*small_o), ones);
@@ -232,17 +232,17 @@ static void FN(mac_clock2)(mac_cfg *m, REGS *r, int valid_i, u128 op_a, u128 op_
   int mul_zero = !(r->a_man && r->b_man);
   n.mul_sign = r->a_sign ^ r->b_sign;
   n.mul_exp = mul_zero ? m->exp_zero
-                       : (r->a_exp + r->b_exp - (uint32_t)f->bias - r->a_lz - r->b_lz) & ae->exp_mask;
+                       : (r->a_exp + r->b_exp - (exp_t)f->bias - r->a_lz - r->b_lz) & ae->exp_mask;
   n.mul_man = wf(_mul)(r->a_man, r->b_man);
   n.valid_d2 = r->valid_d1;
 
   // Stage 3: alignment of the product or the delayed accumulator with the accumulator
   word product = FN(mac_product)(m, r->mul_man);
-  uint32_t a_exp_int = r->valid_d2 ? r->mul_exp : r->acc_exp2;
+  exp_t a_exp_int = r->valid_d2 ? r->mul_exp : r->acc_exp2;
   word a_man_int = r->valid_d2 ? product : r->acc_man2;
 
   int acc_clr = (r->valid_d2 && !r->valid_d3) || (r->valid_d3 && !r->valid_d4);
-  uint32_t b_exp_int;
+  exp_t b_exp_int;
   word b_man_int;
   FN(mac_feedback)(m, r, acc_clr, r->valid_d2, &b_exp_int, &b_man_int);
   if (r->valid_d2) m->stat_accs++;
@@ -289,10 +289,10 @@ static void FN(mac_clock1)(mac_cfg *m, REGS *r, int valid_i, u128 op_a, u128 op_
     u128 a_man = shift_left(a.man, a_lz) & mask(f->man_w);
     u128 b_man = shift_left(b.man, b_lz) & mask(f->man_w);
     int mul_sign = a.sign ^ b.sign;
-    uint32_t mul_exp = !(a_man && b_man) ? m->exp_zero
-                                         : (a.exp + b.exp - (uint32_t)f->bias - a_lz - b_lz) & ae->exp_mask;
+    exp_t mul_exp = !(a_man && b_man) ? m->exp_zero
+                                      : (a.exp + b.exp - (exp_t)f->bias - a_lz - b_lz) & ae->exp_mask;
     word product = FN(mac_product)(m, wf(_mul)(a_man, b_man));
-    uint32_t b_exp_int;
+    exp_t b_exp_int;
     word b_man_int;
     FN(mac_feedback)(m, r, !r->valid_d1, 1, &b_exp_int, &b_man_int);
     m->stat_accs++;
@@ -343,7 +343,7 @@ static u128 FN(mac_finish)(mac_cfg *m, REGS *r, int rnd) {
 
 // Ends the stream as mac_finish, returning the core's unrounded result (res_sign, res_exp,
 // res_man) and its special flags {+0, -0, -inf, +inf, NaN} (bits 4 to 0; 0 for a number)
-static unsigned FN(mac_finish_raw)(mac_cfg *m, REGS *r, int *sign, uint32_t *exp, u128 *man) {
+static unsigned FN(mac_finish_raw)(mac_cfg *m, REGS *r, int *sign, uint64_t *exp, u128 *man) {
   while (!r->valid_o) FN(mac_clock)(m, r, 0, 0, 0);
   unsigned flags = r->flags_pipe[5];
   *sign = r->res_sign;

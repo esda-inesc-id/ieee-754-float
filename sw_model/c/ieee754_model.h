@@ -8,8 +8,9 @@
 //
 // Supported formats: 6 <= data_w - exp_w <= 53, 2 <= exp_w <= 11, data_w <= 64. fmac and ffma
 // also take precisions data_w - exp_w from 2 (FP8 E5M2 and E4M3, FP4 E2M1) to 113, with
-// 2 <= exp_w <= 24 and data_w <= 128 (binary128), through the _w functions, whose
-// operands and results are raw encodings in the low data_w bits of an ieee754_u128.
+// 2 <= exp_w <= 60 (the wide exponents of other formats' cores, e.g. PT-Float's) and
+// data_w <= 128 (binary128), through the _w functions, whose operands and results are raw
+// encodings in the low data_w bits of an ieee754_u128.
 
 #ifndef IEEE754_MODEL_H
 #define IEEE754_MODEL_H
@@ -153,7 +154,7 @@ ieee754_u128 ieee754_mac_result_w(ieee754_mac *mac);
 // (exp_w + 1 bits) and significand (precision + 3 bits, the last one sticky; one's complement
 // when negative), as the core's res_sign, res_exp and res_man; the return value is the
 // special flags {+0, -0, -inf, +inf, NaN} (bits 4 to 0), 0 for a number.
-unsigned ieee754_mac_result_raw(ieee754_mac *mac, int *sign, uint32_t *exp, ieee754_u128 *man);
+unsigned ieee754_mac_result_raw(ieee754_mac *mac, int *sign, uint64_t *exp, ieee754_u128 *man);
 
 #ifdef __cplusplus
 }

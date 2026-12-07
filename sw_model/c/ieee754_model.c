@@ -8,13 +8,17 @@ typedef unsigned __int128 u128;
 
 enum { EXTRA = 3 };
 
+// Internal exponents: 64-bit words, which hold the exp_w + 2 bits (+ XE) of fmac and ffma
+// exponents up to 60 bits
+typedef uint64_t exp_t;
+
 typedef struct {
   int data_w;
   int exp_w;
   int man_w;
   int f_w;
-  int bias;
-  uint32_t exp_mask;  // the internal exponent has exp_w + 2 bits
+  int64_t bias;
+  exp_t exp_mask;  // the internal exponent has exp_w + 2 bits
   int special;        // IEEE754_SPECIAL_*
   int subnormals;     // 0: subnormal encodings unpack as zeros (fmac and ffma, SUBNORMALS 0)
 } format;
@@ -40,7 +44,7 @@ typedef struct {
   int inf;
   int zero;
   int sign;
-  uint32_t exp;
+  exp_t exp;
   u128 man;
 } unpacked;
 
@@ -65,24 +69,24 @@ static format make_format(int data_w, int exp_w) {
   f.exp_w = exp_w;
   f.man_w = data_w - exp_w;
   f.f_w = f.man_w - 1;
-  f.bias = (1 << (exp_w - 1)) - 1;
-  f.exp_mask = (1u << (exp_w + 2)) - 1;
+  f.bias = (int64_t)((1ull << (exp_w - 1)) - 1);
+  f.exp_mask = (1ull << (exp_w + 2)) - 1;
   f.special = special_kind;
   f.subnormals = 1;
   return f;
 }
 
-static int exp_negative(const format *f, uint32_t value) {
+static int exp_negative(const format *f, exp_t value) {
   return (int)((value >> (f->exp_w + 1)) & 1);
 }
 
-static int32_t exp_signed(const format *f, uint32_t value) {
-  return exp_negative(f, value) ? (int32_t)(value | ~f->exp_mask) : (int32_t)value;
+static int64_t exp_signed(const format *f, exp_t value) {
+  return exp_negative(f, value) ? (int64_t)(value | ~f->exp_mask) : (int64_t)value;
 }
 
 // The largest exponent field of a finite number
-static uint32_t exp_field_max(const format *f) {
-  return f->special == IEEE754_SPECIAL_IEEE ? (1u << f->exp_w) - 2 : (1u << f->exp_w) - 1;
+static exp_t exp_field_max(const format *f) {
+  return f->special == IEEE754_SPECIAL_IEEE ? (1ull << f->exp_w) - 2 : (1ull << f->exp_w) - 1;
 }
 
 // The largest finite number of a sign
@@ -95,20 +99,20 @@ static u128 max_bits(const format *f, int sign) {
 static u128 nan_bits(const format *f) {
   if (f->special == IEEE754_SPECIAL_FN) return (u128)mask(f->data_w - 1);
   if (f->special == IEEE754_SPECIAL_FINITE) return max_bits(f, 0);
-  return ((u128)((1u << f->exp_w) - 1) << f->f_w) | ((u128)1 << (f->f_w - 1));
+  return ((u128)((1ull << f->exp_w) - 1) << f->f_w) | ((u128)1 << (f->f_w - 1));
 }
 
 // Without infinities (FN, FINITE), infinity saturates to the largest finite number
 static u128 inf_bits(const format *f, int sign) {
   if (f->special != IEEE754_SPECIAL_IEEE) return max_bits(f, sign);
-  return ((u128)sign << (f->data_w - 1)) | ((u128)((1u << f->exp_w) - 1) << f->f_w);
+  return ((u128)sign << (f->data_w - 1)) | ((u128)((1ull << f->exp_w) - 1) << f->f_w);
 }
 
 static unpacked unpack(const format *f, u128 bits) {
   unpacked u;
-  uint32_t exp_field = (uint32_t)(bits >> f->f_w) & ((1u << f->exp_w) - 1);
+  exp_t exp_field = (exp_t)(bits >> f->f_w) & ((1ull << f->exp_w) - 1);
   u128 fraction = bits & (u128)mask(f->f_w);
-  int exp_ones = exp_field == (1u << f->exp_w) - 1;
+  int exp_ones = exp_field == (1ull << f->exp_w) - 1;
   if (f->special == IEEE754_SPECIAL_IEEE) {
     u.nan = exp_ones && fraction != 0;
     u.snan = u.nan && !((fraction >> (f->f_w - 1)) & 1);
@@ -128,20 +132,20 @@ static unpacked unpack(const format *f, u128 bits) {
 }
 
 // norm: reduces a 2*man_w mantissa to man_w + 3 bits and adjusts the exponent.
-static void normalize(const format *f, uint32_t exp_i, u128 man_i, int inv, uint32_t *exp_o,
+static void normalize(const format *f, exp_t exp_i, u128 man_i, int inv, exp_t *exp_o,
                       u128 *man_o) {
   int man2_w = 2 * f->man_w;
-  uint32_t rshift_lim = (uint32_t)f->man_w + 2;
-  uint32_t lsc = count_leading(man_i, man2_w, inv);
+  exp_t rshift_lim = (exp_t)f->man_w + 2;
+  exp_t lsc = count_leading(man_i, man2_w, inv);
 
-  uint32_t exp_diff = (lsc - exp_i) & f->exp_mask;
-  uint32_t exp_diff2 = (0u - exp_i) & f->exp_mask;
-  uint32_t lshift = exp_negative(f, exp_diff) ? lsc : exp_i;
-  uint32_t rshift = exp_diff2 > rshift_lim ? rshift_lim : exp_diff2;
+  exp_t exp_diff = (lsc - exp_i) & f->exp_mask;
+  exp_t exp_diff2 = (0 - exp_i) & f->exp_mask;
+  exp_t lshift = exp_negative(f, exp_diff) ? lsc : exp_i;
+  exp_t rshift = exp_diff2 > rshift_lim ? rshift_lim : exp_diff2;
 
   u128 man_norm;
   if (exp_negative(f, exp_diff2)) {
-    man_norm = shift_left(man_i, lshift) & mask(man2_w);
+    man_norm = shift_left(man_i, (uint32_t)lshift) & mask(man2_w);
   } else {
     u128 shifted = man_i >> rshift;
     int sticky = (shifted & 1) != 0 || (man_i & mask((int)rshift)) != 0;
@@ -165,7 +169,7 @@ void ieee754_set_rounding(int mode) { rounding_mode = mode & 7; }
 int ieee754_get_rounding(void) { return rounding_mode; }
 
 // round and pack in rounding mode rnd.
-static u128 pack(const format *f, int rnd, int inv, int nsub, int sign_i, uint32_t exp_i,
+static u128 pack(const format *f, int rnd, int inv, int nsub, int sign_i, exp_t exp_i,
                      u128 man_i) {
   // With inv, the magnitude is the inverted mantissa plus one unit of the sticky bit
   u128 man_inv = inv ? man_i ^ (u128)mask(f->man_w + EXTRA) : man_i;
@@ -204,7 +208,7 @@ static u128 pack(const format *f, int rnd, int inv, int nsub, int sign_i, uint32
   if (tiny && inexact) exception_flags |= IEEE754_UF;
 
   u128 man_rnd = (man_inv >> 3) + (u128)round_up;
-  uint32_t exp_rnd = exp_i;
+  exp_t exp_rnd = exp_i;
   if ((man_rnd >> f->man_w) & 1) {
     man_rnd >>= 1;
     exp_rnd = (exp_i + 1) & f->exp_mask;
@@ -214,7 +218,7 @@ static u128 pack(const format *f, int rnd, int inv, int nsub, int sign_i, uint32
   // Overflow gives infinity, or the largest finite number when the mode rounds toward
   // zero for the sign of the result. A zero mantissa is never an overflow: the exponent
   // of a zero sum can wrap.
-  uint32_t exp_max = exp_field_max(f);
+  exp_t exp_max = exp_field_max(f);
   int ovf = man_rnd != 0 && exp_negative(f, (exp_max - exp_rnd) & f->exp_mask);
   // FN: the largest exponent with an all-ones fraction is NaN, so it overflows too
   ovf |= f->special == IEEE754_SPECIAL_FN && exp_rnd == exp_max && (man_rnd & mask(f->f_w)) == mask(f->f_w) &&
@@ -223,10 +227,10 @@ static u128 pack(const format *f, int rnd, int inv, int nsub, int sign_i, uint32
   if (ovf && f->special != IEEE754_SPECIAL_IEEE) return max_bits(f, sign_i);  // saturate
   if (ovf) {
     int ovf_inf = rnd == IEEE754_RTZ ? 0 : rnd == IEEE754_RDN ? sign_i : rnd == IEEE754_RUP ? !sign_i : 1;
-    exp_rnd = ovf_inf ? (1u << f->exp_w) - 1 : exp_max;
+    exp_rnd = ovf_inf ? (1ull << f->exp_w) - 1 : exp_max;
     man_rnd = ovf_inf ? (u128)1 << f->f_w : (u128)mask(f->man_w);
   }
-  exp_rnd &= (1u << f->exp_w) - 1;
+  exp_rnd &= (1ull << f->exp_w) - 1;
 
   int nzero = man_i != 0 || round_up;
   u128 exponent = (man_rnd >> f->f_w) & 1 ? exp_rnd : 0;
@@ -247,9 +251,9 @@ static u128 add_unpacked(const format *f, unpacked a, unpacked b) {
   unpacked small = a.exp >= b.exp ? b : a;
 
   int sticky_w = f->man_w + 2;
-  uint32_t rshift_lim = (uint32_t)sticky_w & ((1u << f->exp_w) - 1);
-  uint32_t diff = (big.exp - small.exp) & ((1u << f->exp_w) - 1);
-  uint32_t rshift = diff > rshift_lim ? rshift_lim : diff;
+  exp_t rshift_lim = (exp_t)sticky_w & ((1ull << f->exp_w) - 1);
+  exp_t diff = (big.exp - small.exp) & ((1ull << f->exp_w) - 1);
+  exp_t rshift = diff > rshift_lim ? rshift_lim : diff;
   u128 small_in = ((u128)small.man << sticky_w) >> rshift;
   int sticky = (small_in & mask(sticky_w - 2)) != 0;
 
@@ -265,7 +269,7 @@ static u128 add_unpacked(const format *f, unpacked a, unpacked b) {
   int res_sign = subtract ? (!big.sign) ^ top : big.sign;
   int res_inv = subtract & top;
 
-  uint32_t exp_norm;
+  exp_t exp_norm;
   u128 man_norm;
   normalize(f, big.exp, temp << (f->man_w - EXTRA - 1), res_inv, &exp_norm, &man_norm);
   return pack(f, rounding_mode, res_inv, !subtract, res_sign, exp_norm, man_norm);
@@ -295,8 +299,8 @@ uint64_t ieee754_mul(uint64_t a, uint64_t b, int data_w, int exp_w) {
     return inf_bits(&f, sign);
   }
 
-  uint32_t exponent = (ua.exp + ub.exp - (uint32_t)f.bias) & f.exp_mask;
-  uint32_t exp_norm;
+  exp_t exponent = (ua.exp + ub.exp - (exp_t)f.bias) & f.exp_mask;
+  exp_t exp_norm;
   u128 man_norm;
   normalize(&f, exponent, (u128)ua.man * ub.man, 0, &exp_norm, &man_norm);
   return pack(&f, rounding_mode, 0, 1, sign, exp_norm, man_norm);
@@ -325,12 +329,12 @@ uint64_t ieee754_div(uint64_t a, uint64_t b, int data_w, int exp_w) {
   u128 quotient = dividend / b_norm;
   int remainder = dividend % b_norm != 0;
 
-  uint32_t exponent = (ua.exp - ub.exp + (uint32_t)f.bias - a_lz + b_lz) & f.exp_mask;
+  exp_t exponent = (ua.exp - ub.exp + (exp_t)f.bias - a_lz + b_lz) & f.exp_mask;
   u128 top = (quotient >> 1) & mask(f.man_w + EXTRA);
   u128 low = (quotient & 1) | (u128)remainder;
   u128 man = ((top << 1) | low) << (f.man_w - EXTRA - 2);
 
-  uint32_t exp_norm;
+  exp_t exp_norm;
   u128 man_norm;
   normalize(&f, exponent, man, 0, &exp_norm, &man_norm);
   return pack(&f, rounding_mode, 0, 1, sign, exp_norm, man_norm);
@@ -349,7 +353,7 @@ uint64_t ieee754_from_int(uint64_t a, int is_unsigned, int int_w, int data_w, in
   // the significand (man_w bits) with guard, round and sticky bits below it
   int sh = top - (f.man_w - 1) - 3;  // the low bit of the man_w + 3 bits
   u128 man = sh >= 0 ? (mag >> sh) | (u128)((mag & mask(sh)) != 0) : mag << -sh;
-  uint32_t exp_i = (uint32_t)(f.bias + top);
+  exp_t exp_i = (exp_t)(f.bias + top);
   return pack(&f, rounding_mode, 0, 1, sign, exp_i, man);
 }
 
@@ -358,7 +362,7 @@ uint64_t ieee754_to_int(uint64_t a, int is_unsigned, int int_w, int data_w, int 
   format f = make_format(data_w, exp_w);
   unpacked u = unpack(&f, a);
   int neg = u.sign && !u.nan;  // a NaN converts as a positive overflow
-  int e = (int)u.exp - f.bias;  // the float is u.man * 2**(e - f_w)
+  int e = (int)((int64_t)u.exp - f.bias);  // the float is u.man * 2**(e - f_w)
   int big = u.nan || u.inf || e >= int_w;
   u128 integer = 0;
   int guard = 0, rnd_bit = 0, sticky = 0;
@@ -427,7 +431,7 @@ uint64_t ieee754_sqrt(uint64_t a, int data_w, int exp_w) {
   // normalized significand m in [1,2), units 2^-(man_w-1), and unbiased exponent e
   uint32_t lz = count_leading(u.man, f.man_w, 0);
   u128 man = u.man << lz;
-  int e = (int)u.exp - (int)lz - f.bias;
+  int e = (int)((int64_t)u.exp - (int64_t)lz - f.bias);
   int odd = e & 1;  // m' = m 2^odd in [1,4), root sqrt(m') 2^((e - odd)/2)
   // root to T = man_w + 2 fraction bits: isqrt(m' 2^(2T)), m' 2^(2T) = man << (2T - man_w + 1 + odd)
   int t = f.man_w + 2;
@@ -435,7 +439,7 @@ uint64_t ieee754_sqrt(uint64_t a, int data_w, int exp_w) {
   u128 r = isqrt_u128(man << (2 * t - f.man_w + 1 + odd), &rem_nz);
   // r in [2^T, 2^(T+1)): the significand, guard and round, and the sticky bit
   u128 man_i = (r & ~(u128)1) | (u128)((r & 1) | (u128)rem_nz);
-  uint32_t exp_i = (uint32_t)((e - odd) / 2 + f.bias);
+  exp_t exp_i = (exp_t)((e - odd) / 2 + f.bias);
   return pack(&f, rounding_mode, 0, 1, 0, exp_i, man_i);
 }
 
@@ -467,9 +471,9 @@ static u128 from_double(format f, double value) {
     exponent = exp_d - 1023;
   }
 
-  int exp_field = exponent + f.bias;
-  int shift = 53 - f.man_w + (exp_field < 1 ? 1 - exp_field : 0);
-  if (shift > 60) shift = 60;
+  int64_t exp_field = exponent + f.bias;
+  int64_t shift64 = 53 - f.man_w + (exp_field < 1 ? 1 - exp_field : 0);
+  int shift = shift64 > 60 ? 60 : (int)shift64;
 
   u128 kept;
   if (shift <= 0) {  // a format wider than binary64: exact
@@ -490,7 +494,7 @@ static u128 from_double(format f, double value) {
     kept >>= 1;
     exp_field++;
   }
-  int emax = (int)exp_field_max(&f);
+  int64_t emax = (int64_t)exp_field_max(&f);
   if (exp_field > emax ||
       (f.special == IEEE754_SPECIAL_FN && exp_field == emax && (kept & mask(f.f_w)) == mask(f.f_w)))
     return inf_bits(&f, sign);
@@ -509,7 +513,9 @@ static double to_double(format f, u128 bits) {
   } else if (u.inf) {
     magnitude = INFINITY;
   } else {
-    magnitude = ldexp((double)u.man, (int)u.exp - f.bias - f.f_w);
+    // wide (fmac) exponents beyond double's range: ldexp saturates at the clamp
+    int64_t e = (int64_t)u.exp - f.bias - f.f_w;
+    magnitude = ldexp((double)u.man, e > 100000 ? 100000 : e < -100000 ? -100000 : (int)e);
   }
   return u.sign ? -magnitude : magnitude;
 }
@@ -587,7 +593,7 @@ typedef struct {
   int rguard_w;
   int acc_w;
   int word_w;  // acc_w + EXTRA + 1
-  uint32_t exp_zero;
+  exp_t exp_zero;
   int step;  // largest left normalization shift per accumulation (1 in the RTL)
   int loop1;  // one-cycle loop and a single accumulator (fmac_core1.v, small formats)
   int fb;    // feedback rounding (IEEE754_FB_NEAR_EVEN in the RTL)
@@ -614,11 +620,11 @@ struct ieee754_mac {
 };
 
 // fmac and ffma also take precisions down to 2 (FP8, FP4), formats up to binary128 and
-// exponents up to 24 bits (the cores of other formats, e.g. PT-Float's 18 bits); the internal
-// exponents are 32-bit words
+// exponents up to 60 bits (the cores of other formats, e.g. PT-Float<32,5>'s 33 bits); the
+// internal exponents are 64-bit words
 static int mac_format_ok(int data_w, int exp_w) {
   int man_w = data_w - exp_w;
-  return data_w <= 128 && exp_w >= 2 && exp_w <= 24 && man_w >= 2 && man_w <= 113;
+  return data_w <= 128 && exp_w >= 2 && exp_w <= 60 && man_w >= 2 && man_w <= 113;
 }
 
 // The accumulator's exponent format and the exponent of a zero product: the one-cycle loop
@@ -627,9 +633,9 @@ static void mac_set_af(mac_cfg *c) {
   c->af = c->f;
   if (c->loop1 && c->f.exp_w < 5) {
     c->af.exp_w = 5;
-    c->af.exp_mask = (1u << 7) - 1;
+    c->af.exp_mask = (1ull << 7) - 1;
   }
-  c->exp_zero = (0u - ((1u << c->f.exp_w) + 2u * (uint32_t)c->f.man_w)) & c->af.exp_mask;
+  c->exp_zero = (0 - ((1ull << c->f.exp_w) + 2 * (exp_t)c->f.man_w)) & c->af.exp_mask;
 }
 
 ieee754_mac *ieee754_mac_new(int data_w, int exp_w, int lguard_w, int rguard_w) {
@@ -691,7 +697,7 @@ void ieee754_mac_push_w(ieee754_mac *mac, ieee754_u128 a, ieee754_u128 b) {
   mac->rnd = rounding_mode;
 }
 
-unsigned ieee754_mac_result_raw(ieee754_mac *mac, int *sign, uint32_t *exp, ieee754_u128 *man) {
+unsigned ieee754_mac_result_raw(ieee754_mac *mac, int *sign, uint64_t *exp, ieee754_u128 *man) {
   if (!mac->pushed) {
     *sign = 0, *exp = 0, *man = 0;
     return 16;
