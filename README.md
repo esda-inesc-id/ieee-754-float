@@ -51,6 +51,6 @@ make doc                     # build the user guide
 make clean                   # remove generated files
 ```
 
-`SIMULATOR` selects `xezim` (default), `icarus`, `xsim`, `xcelium` or `verilator`.
+`SIMULATOR` selects, fastest first, `riviera`, `xcelium`, `vcs`, `questa`, `verilator` (default), `xsim`, `xezim` or `icarus`. Xcelium runs on `CADENCE_SERVER`, Riviera on `RIVIERA_SERVER`, VCS on `SYNOPSYS_SERVER` and Questa on `QUESTA_SERVER`, as in the team lib (see `lib/config.mk`).
 Xcelium and Genus run on `CADENCE_SERVER` and Vivado on `VIVADO_SERVER`; an
 empty server runs the tool locally.

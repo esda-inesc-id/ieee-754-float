@@ -8,9 +8,11 @@ endif
 FPU_SW_DIR=$(FPU_DIR)/sw_model
 REMOTE_ROOT_DIR?=sandbox/ieee-754-float
 
-# SIMULATION: Xcelium runs on CADENCE_SERVER when it is set; an empty server runs locally
-SIMULATOR_LIST=icarus xezim xsim xcelium verilator
-SIMULATOR?=xezim
+# SIMULATION, fastest first: riviera, xcelium, vcs, questa, verilator (default), xsim, xezim, icarus.
+# Xcelium runs on CADENCE_SERVER, Riviera on RIVIERA_SERVER, VCS on SYNOPSYS_SERVER and Questa on
+# QUESTA_SERVER when set; an empty server runs locally.
+SIMULATOR_LIST=riviera xcelium vcs questa verilator xsim xezim icarus
+SIMULATOR?=verilator
 ifeq ($(SIMULATOR),xcelium)
 SIM_SERVER?=$(CADENCE_SERVER)
 SIM_USER?=$(CADENCE_USER)
@@ -18,6 +20,32 @@ SIM_SSH_FLAGS?=$(CADENCE_SSH_FLAGS)
 SIM_SCP_FLAGS?=$(CADENCE_SCP_FLAGS)
 SIM_SYNC_FLAGS?=$(CADENCE_SYNC_FLAGS)
 SIM_ENV?=$(CADENCE_ENV)
+endif
+# Riviera, VCS and Questa run on their servers (the team lib's names: RIVIERA_*, SYNOPSYS_*, QUESTA_*;
+# on Delta, as the lib's CI lane DELTA_RIVIERA: RIVIERA_ENV=/apps/env/riviera-2025.10)
+ifeq ($(SIMULATOR),riviera)
+SIM_SERVER?=$(RIVIERA_SERVER)
+SIM_USER?=$(RIVIERA_USER)
+SIM_SSH_FLAGS?=$(RIVIERA_SSH_FLAGS)
+SIM_SCP_FLAGS?=$(RIVIERA_SCP_FLAGS)
+SIM_SYNC_FLAGS?=$(RIVIERA_SYNC_FLAGS)
+SIM_ENV?=$(RIVIERA_ENV)
+endif
+ifeq ($(SIMULATOR),vcs)
+SIM_SERVER?=$(SYNOPSYS_SERVER)
+SIM_USER?=$(SYNOPSYS_USER)
+SIM_SSH_FLAGS?=$(SYNOPSYS_SSH_FLAGS)
+SIM_SCP_FLAGS?=$(SYNOPSYS_SCP_FLAGS)
+SIM_SYNC_FLAGS?=$(SYNOPSYS_SYNC_FLAGS)
+SIM_ENV?=$(SYNOPSYS_ENV)
+endif
+ifeq ($(SIMULATOR),questa)
+SIM_SERVER?=$(QUESTA_SERVER)
+SIM_USER?=$(QUESTA_USER)
+SIM_SSH_FLAGS?=$(QUESTA_SSH_FLAGS)
+SIM_SCP_FLAGS?=$(QUESTA_SCP_FLAGS)
+SIM_SYNC_FLAGS?=$(QUESTA_SYNC_FLAGS)
+SIM_ENV?=$(QUESTA_ENV)
 endif
 SIM_DIR?=$(CORE)/hw/sim
 

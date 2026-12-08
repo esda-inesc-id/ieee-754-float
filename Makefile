@@ -1,4 +1,4 @@
-# make <target> [CORE=fadd|fmul|fdivsqrt|fmac|ffma|fcvt|fpu] [SIMULATOR=xezim|icarus|xsim|xcelium|verilator]
+# make <target> [CORE=fadd|fmul|fdivsqrt|fmac|ffma|fcvt|fpu] [SIMULATOR=riviera|xcelium|vcs|questa|verilator|xsim|xezim|icarus (fastest first; default verilator)]
 # CADENCE_SERVER (Xcelium, Genus) and VIVADO_SERVER: empty runs locally
 # make run CPROG=<example>|all|ieee754_tests
 # make run PYPROG=<program> [ARGS="<arguments>"]
@@ -43,7 +43,7 @@ help:
 ifneq ($(SIM_SERVER),)
 
 sim test test-smoke test-regular test-full:
-	$(call remote,SIM,make $@ $(FWD) CADENCE_SERVER=)
+	$(call remote,SIM,make $@ $(FWD) CADENCE_SERVER= RIVIERA_SERVER= SYNOPSYS_SERVER= QUESTA_SERVER=)
 ifeq ($(VCD),1)
 	scp $(SIM_SCP_FLAGS) $(SIM_USER)@$(SIM_SERVER):$(REMOTE_ROOT_DIR)/$(SIM_DIR)/*.vcd $(SIM_DIR)
 endif
