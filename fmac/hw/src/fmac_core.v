@@ -62,7 +62,7 @@ module fmac_core #(
    localparam [EXP_W:0] BIAS = {2'b0, {(EXP_W - 1) {1'b1}}};
 
    // exponent of an empty accumulator or zero product: below any real product
-   localparam [EXP_W+1:0] EXP_ZERO = -(2 ** EXP_W + 2 * MAN_W);
+   localparam [EXP_W+1:0] EXP_ZERO = -({2'b01, {EXP_W{1'b0}}} + 2 * MAN_W);
    localparam SUB = IEEE && SUBNORMALS;
    // a product's exponent: in IEEE 754 that of the accumulator, for products out of the
    // normal range and EXP_ZERO; in other formats a normal exponent, zero products flagged
@@ -434,7 +434,7 @@ module fmac_core #(
    // the leading sign bits of the accumulator are the leading zeros of its XOR with the sign
 
    // exponent at which the normalized result has the subnormal exponent (1)
-   localparam EXP_MIN = -(LGUARD_W + 2);
+   localparam [EXP_W+1:0] EXP_MIN = -(LGUARD_W + 2);
    localparam RSHIFT_LIM = MAN_W + 2;
    localparam RSH_W = $clog2(RSHIFT_LIM + 1);
 

@@ -61,7 +61,7 @@ module ffma_core #(
 
    localparam BIAS = 2 ** (EXP_W - 1) - 1;
    // exponent of a zero term: below any real one
-   localparam [EXP_W+1:0] EXP_ZERO = -(2 ** EXP_W + 2 * MAN_W);
+   localparam [EXP_W+1:0] EXP_ZERO = -({2'b01, {EXP_W{1'b0}}} + 2 * MAN_W);
    localparam SUB = IEEE && SUBNORMALS;
    // the terms' exponents: in IEEE 754 two bits wider and signed, for products out of the
    // normal range and EXP_ZERO; in other formats normal exponents, zero terms flagged

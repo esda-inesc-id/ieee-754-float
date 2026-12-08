@@ -65,7 +65,7 @@ module fmac_core1 #(
    // largest magnitude (its range above the largest product is 2**(XE+EXP_W-1))
    localparam XE = EXP_W < 5 ? 5 - EXP_W : 0;
    localparam AE_W = EXP_W + 2 + XE;
-   localparam [AE_W-1:0] EXP_ZERO = -(2 ** EXP_W + 2 * MAN_W);
+   localparam [AE_W-1:0] EXP_ZERO = -({2'b01, {EXP_W{1'b0}}} + 2 * MAN_W);
    // the start of a stream's sum: zero (EXP_ZERO), or with PRELOAD (above)
    localparam PRE = PRELOAD != 0 && FORMAT == FORMAT_PTFLOAT;
    localparam [AE_W-1:0] CLR_EXP = !PRE ? EXP_ZERO : PRELOAD == 2 ? 0 : {2'b11, {(EXP_W - 1) {1'b0}}};
@@ -273,7 +273,7 @@ module fmac_core1 #(
    assign res_sign = acc_man_reg[ACC_W+EXTRA];
 
    // exponent at which the normalized result has the subnormal exponent (1)
-   localparam EXP_MIN = -(LGUARD_W + 2);
+   localparam [AE_W-1:0] EXP_MIN = -(LGUARD_W + 2);
    localparam RSHIFT_LIM = MAN_W + 2;
    localparam RSH_W = $clog2(RSHIFT_LIM + 1);
    localparam LSC_W = $clog2(ACC_W + EXTRA + 1);
