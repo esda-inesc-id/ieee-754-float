@@ -1,7 +1,9 @@
 // The same small programs with J. Lopes's Ptfloat3 class (-DUSE_REF, ptfloat3.h of
-// pt-float-3 code-tables, DATA_W and PTF_M) and with emu::Num<emu::Ptf<DATA_W, PTF_M>>; each
-// prints its results' codes, compared bit for bit. Only constructs both define the same way:
-// x += a*b and x += y (MAC streams), rounded products, quotients, sums and differences.
+// pt-float-3 code-tables, DATA_W and PTF_M) and with emu::Num<emu::Ptf<DATA_W, PTF_M, EMU_RG>>
+// (EMU_RG: the MAC's right guard bits, default 8; Ptfloat3's: 0); each prints its results'
+// codes and kinds, compared bit for bit: x += a*b and x += y (MAC streams), rounded products,
+// quotients, sums and differences (kind 0), and results after x -= y (kind 1: Ptfloat3 rounds
+// the difference and ends the stream, emu::Num accumulates -y in x's stream).
 #include <stdint.h>
 #include <stdio.h>
 #ifdef USE_REF
@@ -11,7 +13,10 @@ typedef Ptfloat3 F;
 #define NAME "Ptfloat3"
 #else
 #include "ptfloat3_emu.h"
-typedef emu::Num<emu::Ptf<DATA_W, PTF_M> > F;
+#ifndef EMU_RG
+#define EMU_RG 8
+#endif
+typedef emu::Num<emu::Ptf<DATA_W, PTF_M, EMU_RG> > F;
 #define BITS(x) ((long long)(x).v)
 #define NAME "emu"
 #endif
@@ -34,8 +39,10 @@ static double rlog(void) {  // log-uniform magnitude in 2^[-6, 6], random sign
 
 #define N 64
 static long long out[100000];
+static int kind[100000];
 static int nout;
-#define OUT(x) (out[nout++] = BITS(x))
+#define OUTK(x, k) (kind[nout] = (k), out[nout++] = BITS(x))
+#define OUT(x) OUTK(x, 0)
 
 int main() {
   // on the heap, never freed: no static destruction after the stream tables'
@@ -78,9 +85,9 @@ int main() {
     s = 0.0;
     for (int i = 0; i < 16; i++) s += a[i] * b[i];
     s -= c[0];
-    OUT(s);
+    OUTK(s, 1);
     for (int i = 16; i < 32; i++) s += a[i] * b[i];
-    OUT(s);
+    OUTK(s, 1);
     // 5. expressions of rounded operations
     for (int i = 0; i + 3 < N; i++) {
       F r;
@@ -100,11 +107,11 @@ int main() {
       r /= a[i + 1];
       OUT(r);
       r -= b[i + 2];
-      OUT(r);
+      OUTK(r, 1);
       OUT(F(a[i] < b[i] ? 1.0 : 0.0));
     }
   }
   printf("%s DATA_W=%d PTF_M=%#x %d results\n", NAME, DATA_W, PTF_M, nout);
-  for (int i = 0; i < nout; i++) printf("%d %llx\n", i, out[i] & ((1ull << DATA_W) - 1));
+  for (int i = 0; i < nout; i++) printf("%d %d %llx\n", i, kind[i], out[i] & ((1ull << DATA_W) - 1));
   return 0;
 }

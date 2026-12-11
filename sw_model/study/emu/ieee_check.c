@@ -7,6 +7,10 @@
 // ieee_check oldrnd DW EW N SEED      N random pairs per rounding mode (5 modes)
 // ieee_check ref DW EW KIND           FP8 exhaustive vs double reference (KIND 0 IEEE, 1 FN)
 // ieee_check oldref DW EW KIND        the previous library vs the double reference (FP8)
+// ieee_check oldmac DW EW N SEED RG   N random streams (1 to 40 products, many near
+//                                     cancellation) of the previous fmac model against the new
+//                                     one, clocked and without registers (ieee754_mac_set_fast):
+//                                     the raw value after every product, subnormals on and off
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -25,6 +29,21 @@ unsigned old_ieee754_get_flags(void);
 void old_ieee754_clear_flags(void);
 void old_ieee754_set_rounding(int);
 void old_ieee754_set_special(int);
+ieee754_mac *old_ieee754_mac_new(int, int, int, int);
+void old_ieee754_mac_free(ieee754_mac *);
+ieee754_mac *old_ieee754_mac_copy(const ieee754_mac *);
+void old_ieee754_mac_push(ieee754_mac *, uint64_t, uint64_t);
+unsigned old_ieee754_mac_result_raw(ieee754_mac *, int *, uint64_t *, ieee754_u128 *);
+void old_ieee754_mac_set_subnormals(ieee754_mac *, int);
+void old_ieee754_set_subnormals(int);
+
+// the raw value of the previous model's stream so far (a copy finished)
+static unsigned old_peek(const ieee754_mac *m, int *s, uint64_t *e, ieee754_u128 *man) {
+  ieee754_mac *c = old_ieee754_mac_copy(m);
+  unsigned f = old_ieee754_mac_result_raw(c, s, e, man);
+  old_ieee754_mac_free(c);
+  return f;
+}
 
 static uint64_t rs = 88172645463325252ull;
 static uint64_t rnd64(void) {
@@ -104,6 +123,53 @@ int main(int argc, char **argv) {
         count++;
       }
     }
+  } else if (!strcmp(mode, "oldmac")) {
+    long n = atol(argv[4]);
+    rs ^= strtoull(argv[5], 0, 0) * 0x9e3779b97f4a7c15ull;
+    int rg = atoi(argv[6]);
+    uint64_t one = ((1ull << (ew - 1)) - 1) << (dw - ew - 1), sbit = 1ull << (dw - 1);
+    for (int sub = 1; sub >= 0; sub--) {
+      ieee754_set_subnormals(sub);
+      old_ieee754_set_subnormals(sub);
+      ieee754_mac *o = old_ieee754_mac_new(dw, ew, 0, rg), *c = ieee754_mac_new(dw, ew, 0, rg),
+                  *f = ieee754_mac_new(dw, ew, 0, rg);
+      ieee754_mac_set_fast(f, 1);
+      for (long i = 0; i < n; i++) {
+        int len = 1 + (int)(rnd64() % (i % 3 ? 6 : 40));
+        for (int j = 0; j < len; j++) {
+          int s0, s1, s2;
+          uint64_t e0, e1, e2, a = operand(dw, ew), b = operand(dw, ew);
+          ieee754_u128 m0, m1, m2;
+          if (j && rnd64() % 3 == 0) {  // the negated sum so far, times 1
+            unsigned fl = old_peek(o, &s0, &e0, &m0);
+            a = ((uint64_t)ieee754_pack_raw(fl, s0, e0, m0, dw, ew) ^ sbit) + (rnd64() % 3) - 1;
+            a &= dw == 64 ? ~0ull : (1ull << dw) - 1;
+            b = one;
+          }
+          old_ieee754_mac_push(o, a, b);
+          ieee754_mac_push(c, a, b);
+          ieee754_mac_push(f, a, b);
+          unsigned f0 = old_peek(o, &s0, &e0, &m0), f1 = ieee754_mac_peek_raw(c, &s1, &e1, &m1),
+                   f2 = ieee754_mac_peek_raw(f, &s2, &e2, &m2);
+          count++;
+          int ok = f0 == f1 && s0 == s1 && e0 == e1 && m0 == m1 && f0 == f2 && s0 == s2 && e0 == e2 && m0 == m2;
+          if (!ok && mism++ < 20)
+            printf("MISMATCH oldmac dw=%d rg=%d sub=%d stream %ld push %d: old %u %d %llx new %u %d %llx fast %u %d %llx\n",
+                   dw, rg, sub, i, j, f0, s0, (unsigned long long)m0, f1, s1, (unsigned long long)m1, f2, s2,
+                   (unsigned long long)m2);
+        }
+        int s0, s1, s2;
+        uint64_t e0, e1, e2;
+        ieee754_u128 m0, m1, m2;
+        old_ieee754_mac_result_raw(o, &s0, &e0, &m0);
+        ieee754_mac_result_raw(c, &s1, &e1, &m1);
+        ieee754_mac_result_raw(f, &s2, &e2, &m2);
+      }
+      old_ieee754_mac_free(o);
+      ieee754_mac_free(c);
+      ieee754_mac_free(f);
+    }
+    ieee754_set_subnormals(1);
   } else if (!strcmp(mode, "ref") || !strcmp(mode, "oldref")) {
     int old = !strcmp(mode, "oldref");
     int kind = atoi(argv[4]);

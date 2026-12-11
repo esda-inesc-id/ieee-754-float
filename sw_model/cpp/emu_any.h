@@ -1,8 +1,8 @@
 // emu::Any: a format policy of emu::Num (emu.h) chosen at run time, one format per program:
 // emu::set_format(kind, dw, p), or the environment FMT_KIND, FMT_DW, FMT_EW (as the study's
 // fmt.hpp) at the first use. kind: 0 IEEE (p: exponent width), 1 posit (p: es), 2 PT-Float
-// (p: the C model's m), 4 linear takum (p unused). FMT_RG (default 0): the MAC's right guard
-// bits for IEEE, posits and takums (PT-Float's are the library's, 0).
+// (p: the C model's m), 4 linear takum (p unused). FMT_RG (default 8): the MAC's right guard
+// bits.
 //
 // Needs the families' headers on the include path: posit_core.h (posit repo, software/pc),
 // ptfloat3_core.h (pt-float-3, software/pc), takum_core.h and takumlib.h (takum repo,
@@ -36,13 +36,15 @@ enum { KIND_IEEE = 0, KIND_POSIT = 1, KIND_PTF = 2, KIND_TAKUM = 4 };
 struct AnyFormat {
   int kind, dw, p, rg, special;
   bool set;
+  long id;  // changes with the format
 };
 inline AnyFormat &any_format() {
-  static AnyFormat f = {0, 0, 0, 0, 0, false};
+  static AnyFormat f = {0, 0, 0, 0, 0, false, 0};
   return f;
 }
-inline void set_format(int kind, int dw, int p, int rg = 0) {
+inline void set_format(int kind, int dw, int p, int rg = 8) {
   AnyFormat &f = any_format();
+  f.id++;
   f.kind = kind;
   f.dw = dw;
   f.p = p;
@@ -58,7 +60,7 @@ inline const AnyFormat &fmt() {
       std::fprintf(stderr, "emu::Any: set FMT_KIND, FMT_DW, FMT_EW, or call emu::set_format\n");
       std::exit(2);
     }
-    set_format(atoi(a), atoi(b), (int)strtol(c, 0, 0), r ? atoi(r) : 0);
+    set_format(atoi(a), atoi(b), (int)strtol(c, 0, 0), r ? atoi(r) : 8);
   }
   return f;
 }
@@ -84,8 +86,9 @@ struct Any {
     std::fprintf(stderr, "emu::Any: format kind %d not built in\n", fmt().kind);
     std::exit(2);
   }
-  static word ieee_raw(unsigned f, int s, uint64_t e, ieee754_u128 m) {
-    return (word)(ieee754_pack_raw)(f, s, e, m, fmt().dw, fmt().p);
+  // pack of a raw result (flags f, *s, *e, *m: read after the call that sets them)
+  static word ieee_raw(unsigned f, const int *s, const uint64_t *e, const ieee754_u128 *m) {
+    return (word)(ieee754_pack_raw)(f, *s, *e, *m, fmt().dw, fmt().p);
   }
 
 #define EMU_ANY_DISPATCH(ieee, posit, ptf, takum) \
@@ -164,7 +167,7 @@ struct Any {
     int s;
     uint64_t e;
     ieee754_u128 m;
-    EMU_ANY_DISPATCH(return ieee_raw((ieee754_sqrt_raw)((uint64_t)a, F.dw, F.p, &s, &e, &m), s, e, m),
+    EMU_ANY_DISPATCH(return ieee_raw((ieee754_sqrt_raw)((uint64_t)a, F.dw, F.p, &s, &e, &m), &s, &e, &m),
                      return posit_core_sqrt_(a, F.dw, F.p), return ptfloat3_core_sqrt_(a, &flag(), &flag(), F.dw, F.p),
                      return (word)takum_core_sqrt((uint64_t)a, F.dw))
   }
@@ -189,6 +192,7 @@ struct Any {
     if (ieee()) return (word)(((1ull << (fmt().p - 1)) - 1) << (fmt().dw - fmt().p - 1));
     return (word)1 << (fmt().dw - 2);
   }
+  static long format_id() { return fmt().id; }
   static ieee754_mac *mac_new() {
     ieee754_mac *r = 0;
     const AnyFormat &F = fmt();
@@ -196,13 +200,14 @@ struct Any {
       case KIND_IEEE: {
         Kind k;
         r = (ieee754_mac_new)(F.dw, F.p, 0, F.rg);
+        ieee754_mac_set_fast(r, 1);
         break;
       }
 #ifndef EMU_NO_POSIT
       case KIND_POSIT: r = posit_core_mac_new_(F.dw, F.p, F.rg); break;
 #endif
 #ifndef EMU_NO_PTF
-      case KIND_PTF: r = ptfloat3_core_mac_new_(F.dw, F.p); break;
+      case KIND_PTF: r = ptfloat3_core_mac_new_(F.dw, F.p, F.rg); break;
 #endif
 #ifndef EMU_NO_TAKUM
       case KIND_TAKUM: r = takum_core_mac_new(F.dw, F.rg); break;
@@ -231,7 +236,7 @@ struct Any {
     int s;
     uint64_t e;
     ieee754_u128 m;
-    EMU_ANY_DISPATCH(return ieee_raw((ieee754_mac_peek_raw)(mac, &s, &e, &m), s, e, m),
+    EMU_ANY_DISPATCH(return ieee_raw((ieee754_mac_peek_raw)(mac, &s, &e, &m), &s, &e, &m),
                      return posit_core_mac_value_(mac, F.dw, F.p),
                      return ptfloat3_core_mac_value_(mac, &flag(), &flag(), F.dw, F.p),
                      return (word)takum_core_mac_value(mac, F.dw))

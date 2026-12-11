@@ -67,7 +67,23 @@ run-raw-check: $(RAW_CHECK)
 $(RAW_CHECK): tests/raw_check.c $(MODEL_OBJ) $(MODEL_HDR)
 	$(CC) $(CFLAGS) tests/raw_check.c $(MODEL_OBJ) -lm -o $@
 
-test: run-tests run-raw-check run-math-accuracy
+# fma_raw without the pipeline against the fmac model, raw result for raw result
+FMA_FAST_CHECK:=$(BUILD_DIR)/fma_fast_check
+run-fma-fast-check: $(FMA_FAST_CHECK)
+	$(FMA_FAST_CHECK) 200000 | tail -1
+
+$(FMA_FAST_CHECK): tests/fma_fast_check.c $(MODEL_OBJ) $(MODEL_HDR)
+	$(CC) $(CFLAGS) tests/fma_fast_check.c $(MODEL_OBJ) -lm -o $@
+
+# the fmac model without its registers against the clocked one, raw value for raw value
+MAC_FAST_CHECK:=$(BUILD_DIR)/mac_fast_check
+run-mac-fast-check: $(MAC_FAST_CHECK)
+	$(MAC_FAST_CHECK) 2000 | tail -1
+
+$(MAC_FAST_CHECK): tests/mac_fast_check.c $(MODEL_OBJ) $(MODEL_HDR)
+	$(CC) $(CFLAGS) tests/mac_fast_check.c $(MODEL_OBJ) -lm -o $@
+
+test: run-tests run-raw-check run-fma-fast-check run-mac-fast-check run-math-accuracy
 
 FMAC_ACCURACY:=$(BUILD_DIR)/fmac_accuracy
 
@@ -165,4 +181,4 @@ $(BUILD_DIR)/%.o: %.cpp $(CXX_HDR)
 clean:
 	rm -rf $(BUILD_DIR) python/__pycache__ tests/__pycache__
 
-.PHONY: run run-tests run-raw-check run-math-accuracy test check fmac-accuracy rto-testfloat clean
+.PHONY: run run-tests run-raw-check run-fma-fast-check run-mac-fast-check run-math-accuracy test check fmac-accuracy rto-testfloat clean

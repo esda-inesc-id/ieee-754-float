@@ -1,0 +1,12 @@
+fma_fast_check dw=16 ew=5: 1000000 cases, 0 mismatches
+fma_fast_check dw=16 ew=8: 1000000 cases, 0 mismatches
+fma_fast_check dw=32 ew=8: 1000000 cases, 0 mismatches
+fma_fast_check dw=12 ew=5: 1000000 cases, 0 mismatches
+fma_fast_check dw=20 ew=6: 1000000 cases, 0 mismatches
+fma_fast_check dw=20 ew=8: 1000000 cases, 0 mismatches
+fma_fast_check dw=37 ew=9: 1000000 cases, 0 mismatches
+fma_fast_check dw=39 ew=11: 1000000 cases, 0 mismatches
+fma_fast_check dw=40 ew=12: 1000000 cases, 0 mismatches
+fma_fast_check dw=45 ew=15: 1000000 cases, 0 mismatches
+fma_fast_check dw=60 ew=30: 1000000 cases, 0 mismatches
+fma_fast_check: PASS (11000000 cases, 0 mismatches)

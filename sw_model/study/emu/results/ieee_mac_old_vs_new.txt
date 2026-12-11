@@ -1,0 +1,14 @@
+RESULT oldmac dw=16 ew=8 20000: 366440 ops, 0 mismatches
+RESULT oldmac dw=16 ew=5 20000: 366440 ops, 0 mismatches
+RESULT oldmac dw=16 ew=5 20000: 366440 ops, 0 mismatches
+RESULT oldmac dw=8 ew=4 20000: 366440 ops, 0 mismatches
+RESULT oldmac dw=8 ew=4 20000: 366440 ops, 0 mismatches
+RESULT oldmac dw=8 ew=5 20000: 366440 ops, 0 mismatches
+RESULT oldmac dw=12 ew=5 20000: 366440 ops, 0 mismatches
+RESULT oldmac dw=8 ew=5 20000: 366440 ops, 0 mismatches
+RESULT oldmac dw=16 ew=8 20000: 366440 ops, 0 mismatches
+RESULT oldmac dw=12 ew=5 20000: 366440 ops, 0 mismatches
+RESULT oldmac dw=32 ew=8 20000: 366440 ops, 0 mismatches
+RESULT oldmac dw=32 ew=8 20000: 366440 ops, 0 mismatches
+RESULT oldmac dw=64 ew=11 20000: 366440 ops, 0 mismatches
+RESULT oldmac dw=64 ew=11 20000: 366440 ops, 0 mismatches

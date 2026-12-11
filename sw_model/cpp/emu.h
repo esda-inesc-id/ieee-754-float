@@ -12,20 +12,36 @@
 //                                 model's m: 0x100 | ES_W (fixed ES), 0x200 | id (code tables)
 //   emu::Takum<DW>                linear takums (takum repo, software/takum_emu.h)
 //   emu::Any                      any of them, chosen at run time (sw_model/cpp/emu_any.h)
+// Every policy's MAC has RG = 8 right guard bits by default (the last template parameter), as
+// the synthesized units and the batch study (GR = 8).
 //
 // Semantics (as the hardware's units):
 //   - every +, -, *, /, sqrt and conversion rounds once to the format;
-//   - a*b is a pending product (emu::Prod), exact: used as a value by itself it is rounded
-//     (Num t = a*b; f(a*b); a*b < c); c + a*b, a*b + c, a*b - c and c - a*b are one fused
-//     multiply-add (Float's ffma core), rounded once; a*b + c*d fuses a*b with c*d rounded;
-//   - x += a*b and x += y accumulate in x's own MAC stream (Float's fmac core as the format's
-//     MAC unit: a product exactly, any other value as value*1), which persists across +=
-//     while x keeps the value the stream gave it; x's value is the stream's sum rounded once;
-//     any other write to x (=, -=, *=, /=, ++, a constructor) ends the stream;
+//   - a*b is a pending product, exact: an expression's sum of products and other values, with
+//     at least one product, is pending (an emu::Sum, terms in order) until used, then rounded
+//     once: c + a*b, a*b + c, a*b - c and c - a*b (one product and one value) on Float's ffma
+//     core, any other sum (a*b + c*d, a*b + c*d + e, a*b + c + d, ...) on the format's MAC as
+//     one stream (Float's fmac core); a product by itself is rounded (Num t = a*b; f(a*b);
+//     a*b < c; a*b*c is (a*b rounded)*c); a value plus a value is one rounded add, so
+//     a + b + c*d is (a + b) rounded, then fused with c*d;
+//   - a pending sum is rounded where it is named: Num t = a*b and auto t = a*b give the same
+//     t, as do Num s = a*b + c and auto s = a*b + c (t and s, used later, are their rounded
+//     values; a named sum is an emu::Sum, to be passed to functions as a Num);
+//   - x += e and x -= e accumulate e in x's own MAC stream (Float's fmac core as the format's
+//     MAC unit: a product exactly, any other value as value*1, every term of a pending sum,
+//     negated for -=), which persists while x keeps the value the stream gave it; x's value is
+//     the stream's sum rounded once; any other write to x (=, *=, /=, ++, --, a constructor)
+//     ends the stream;
 //   - fma(a, b, c) is a*b + c rounded once;
 //   - other library functions (sin, exp, pow, ...) are computed in double and rounded once.
-// A product kept in a variable is rounded there (Num t = a*b; x = t + c is a rounded product
-// plus c); auto t = a*b would keep it pending (an emu::Prod), so declare the type.
+// A pending sum holds up to 16 terms; more go into a MAC stream as they come (a value or a
+// sum put before such a sum, c + (...), then comes after its terms).
+//
+// Speed (study/emu/results/speed.txt): an operation costs its family's unpack, Float's core and
+// the family's pack (IEEE about as the previous model; takums 6x faster than takumlib; posits
+// and PT-Floats 1.6 to 1.9x their libraries' ops, for the core between unpack and pack); the
+// MACs (+=, -=, sums) run Float's fmac model without its pipeline registers
+// (ieee754_mac_set_fast, the same results). Link-time optimization (-flto) gained little.
 
 #ifndef EMU_H
 #define EMU_H
@@ -33,69 +49,190 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <type_traits>
-#include <unordered_map>
+#include <utility>
 
 #include "ieee754_model.h"
 
 namespace emu {
 
 //
-// The MAC streams of +=, kept outside the numbers (which stay plain memory, 8 bytes) by
-// address; a stream is valid while its number holds the value the stream gave it (a number
-// written without the class, by memset or memcpy, starts a new stream)
+// The MAC streams of += and -=, kept outside the numbers (which stay plain memory, 8 bytes)
+// by address, in an open-addressing table; a stream is valid while its number holds the value
+// the stream gave it (a number written without the class, by memset or memcpy, starts a new
+// stream) in the same format (emu::Any's can change)
 //
 struct Stream {
+  const void *obj;  // 0: a free slot
   ieee754_mac *mac;
   int64_t val;
+  long fid;  // the policy's format_id
 };
-inline std::unordered_map<const void *, Stream> &streams() {
+struct StreamTable {
+  Stream *t;
+  size_t cap, n;  // cap: a power of 2, at most half full
+  static size_t hash(const void *p) { return (size_t)(((uintptr_t)p >> 3) * 0x9e3779b97f4a7c15ull >> 20); }
+  Stream *find(const void *obj) {
+    if (!n) return 0;
+    for (size_t i = hash(obj) & (cap - 1);; i = (i + 1) & (cap - 1)) {
+      if (t[i].obj == obj) return &t[i];
+      if (!t[i].obj) return 0;
+    }
+  }
+  void erase(Stream *s) {  // backward-shift deletion
+    ieee754_mac_free(s->mac);
+    size_t i = (size_t)(s - t);
+    for (size_t j = (i + 1) & (cap - 1); t[j].obj; j = (j + 1) & (cap - 1)) {
+      size_t h = hash(t[j].obj) & (cap - 1);
+      // t[j] moves into the hole i unless its home h is cyclically in (i, j]
+      if ((j > i && (h <= i || h > j)) || (j < i && h <= i && h > j)) {
+        t[i] = t[j];
+        i = j;
+      }
+    }
+    t[i].obj = 0;
+    t[i].mac = 0;
+    n--;
+  }
+  Stream *insert(const void *obj) {
+    if (2 * (n + 1) > cap) grow();
+    size_t i = hash(obj) & (cap - 1);
+    while (t[i].obj) i = (i + 1) & (cap - 1);
+    t[i].obj = obj;
+    t[i].mac = 0;
+    n++;
+    return &t[i];
+  }
+  void grow() {
+    Stream *old = t;
+    size_t oc = cap;
+    cap = cap ? 2 * cap : 64;
+    t = (Stream *)std::calloc(cap, sizeof *t);
+    n = 0;
+    for (size_t k = 0; k < oc; k++)
+      if (old[k].obj) *insert(old[k].obj) = old[k];
+    std::free(old);
+  }
+};
+inline StreamTable &streams() {
   // never destroyed: numbers of static storage may end after it
-  static std::unordered_map<const void *, Stream> *s = new std::unordered_map<const void *, Stream>;
+  static StreamTable *s = new StreamTable();
   return *s;
 }
-inline size_t &stream_n() {
-  static size_t n = 0;
-  return n;
-}
-inline void stream_erase(const void *obj) {
-  std::unordered_map<const void *, Stream> &s = streams();
-  std::unordered_map<const void *, Stream>::iterator it = s.find(obj);
-  if (it == s.end()) return;
-  ieee754_mac_free(it->second.mac);
-  s.erase(it);
-  stream_n() = s.size();
-}
 inline void stream_drop(const void *obj) {
-  if (stream_n()) stream_erase(obj);
+  StreamTable &s = streams();
+  if (!s.n) return;
+  Stream *st = s.find(obj);
+  if (st) s.erase(st);
 }
-// the stream of obj, if it still holds val; else none (a stale one is freed)
-inline ieee754_mac *stream_get(const void *obj, int64_t val) {
-  if (!stream_n()) return 0;
-  std::unordered_map<const void *, Stream> &s = streams();
-  std::unordered_map<const void *, Stream>::iterator it = s.find(obj);
-  if (it == s.end()) return 0;
-  if (it->second.val == val) return it->second.mac;
-  stream_erase(obj);
+// the stream of obj, if it still holds val in format fid; else none (a stale one is freed)
+inline ieee754_mac *stream_get(const void *obj, int64_t val, long fid) {
+  StreamTable &s = streams();
+  Stream *st = s.find(obj);
+  if (!st) return 0;
+  if (st->val == val && st->fid == fid) return st->mac;
+  s.erase(st);
   return 0;
 }
-inline void stream_set(const void *obj, ieee754_mac *mac, int64_t val) {
-  Stream &st = streams()[obj];
-  if (st.mac && st.mac != mac) ieee754_mac_free(st.mac);
-  st.mac = mac;
-  st.val = val;
-  stream_n() = streams().size();
+inline void stream_set(const void *obj, ieee754_mac *mac, int64_t val, long fid) {
+  StreamTable &s = streams();
+  Stream *st = s.find(obj);
+  if (!st) st = s.insert(obj);
+  st->mac = mac;
+  st->val = val;
+  st->fid = fid;
+}
+inline size_t stream_count() { return streams().n; }
+
+// a MAC of the policy's format for pending sums, cleared after each (re-made when emu::Any's
+// format changes)
+template <class P> inline ieee754_mac *scratch_mac() {
+  static ieee754_mac *m = 0;
+  static long id = -1;
+  if (id != P::format_id()) {
+    if (m) ieee754_mac_free(m);
+    m = P::mac_new();
+    id = P::format_id();
+  }
+  return m;
 }
 
 template <class P> class Num;
 
-// a pending product a*b: exact until used
-template <class P> struct Prod {
+// A pending sum of terms a[i]*b[i] (a value x is the term x*1), in order; move-only
+template <class P> class Sum {
+ public:
   typedef typename P::word word;
-  word a, b;
-  Prod(word a_, word b_) : a(a_), b(b_) {}
-  word round() const { return P::mul(a, b); }
+  enum { CAP = 16 };
+  word a[CAP], b[CAP];
+  int n;
+  ieee754_mac *mac;  // the terms beyond CAP, and those before them (n is then 0)
+
+  Sum(word x, word y) : n(1), mac(0) {
+    a[0] = x;
+    b[0] = y;
+  }
+  Sum(Sum &&o) : n(o.n), mac(o.mac) {
+    for (int i = 0; i < n; i++) a[i] = o.a[i], b[i] = o.b[i];
+    o.mac = 0;
+    o.n = 0;
+  }
+  Sum(const Sum &) = delete;
+  Sum &operator=(const Sum &) = delete;
+  ~Sum() {
+    if (mac) ieee754_mac_free(mac);
+  }
+
+  void push(word x, word y) {
+    if (!mac && n == CAP) {
+      mac = P::mac_new();
+      for (int i = 0; i < n; i++) P::mac_push(mac, a[i], b[i]);
+      n = 0;
+    }
+    if (mac)
+      P::mac_push(mac, x, y);
+    else
+      a[n] = x, b[n] = y, n++;
+  }
+  void push_front(word x, word y) {
+    if (mac || n == CAP) return push(x, y);
+    for (int i = n; i > 0; i--) a[i] = a[i - 1], b[i] = b[i - 1];
+    a[0] = x, b[0] = y, n++;
+  }
+  void negate() {
+    if (mac) {
+      word v = value();
+      ieee754_mac_free(mac);
+      mac = 0;
+      n = 1, a[0] = P::neg(v), b[0] = P::one();
+      return;
+    }
+    for (int i = 0; i < n; i++) a[i] = P::neg(a[i]);
+  }
+  void append(Sum &&o) {
+    if (o.mac) return push(o.value(), P::one());
+    for (int i = 0; i < o.n; i++) push(o.a[i], o.b[i]);
+  }
+  void push_front(Sum &&o) {  // o's terms, then this sum's
+    if (o.mac || mac || n + o.n > CAP) return push(o.value(), P::one());
+    for (int i = n - 1; i >= 0; i--) a[i + o.n] = a[i], b[i + o.n] = b[i];
+    for (int i = 0; i < o.n; i++) a[i] = o.a[i], b[i] = o.b[i];
+    n += o.n;
+  }
+  // the sum rounded once
+  word value() const {
+    if (mac) return P::mac_value(mac);
+    if (n == 1) return P::mul(a[0], b[0]);
+    if (n == 2 && b[1] == P::one()) return P::fma(a[0], b[0], a[1]);
+    if (n == 2 && b[0] == P::one()) return P::fma(a[1], b[1], a[0]);
+    ieee754_mac *m = scratch_mac<P>();
+    for (int i = 0; i < n; i++) P::mac_push(m, a[i], b[i]);
+    word v = P::mac_value(m);
+    ieee754_mac_clear(m);
+    return v;
+  }
 };
 
 template <class P> class Num {
@@ -111,7 +248,7 @@ template <class P> class Num {
 
   Num() : v(0) { stream_drop(this); }
   Num(const Num &o) : v(o.v) { stream_drop(this); }
-  Num(const Prod<P> &p) : v(p.round()) { stream_drop(this); }
+  Num(const Sum<P> &s) : v(s.value()) { stream_drop(this); }
   template <class T, class = typename std::enable_if<std::is_arithmetic<T>::value>::type>
   Num(T x) : v(P::from_double((double)x)) {
     stream_drop(this);
@@ -123,8 +260,8 @@ template <class P> class Num {
     stream_drop(this);
     return *this;
   }
-  Num &operator=(const Prod<P> &p) {
-    v = p.round();
+  Num &operator=(const Sum<P> &s) {
+    v = s.value();
     stream_drop(this);
     return *this;
   }
@@ -148,19 +285,37 @@ template <class P> class Num {
   Num operator-() const { return raw(P::neg(v)); }
   Num operator+() const { return *this; }
 
-  // the MAC: the stream of this number, started from its value
-  void mac_push(word a, word b) {
-    ieee754_mac *mac = stream_get(this, (int64_t)v);
+  // the MAC: the stream of this number, started from its value; terms pushed, then the value
+  // read once
+  ieee754_mac *mac_open() {
+    ieee754_mac *mac = stream_get(this, (int64_t)v, P::format_id());
     if (!mac) {
       mac = P::mac_new();
       if (!P::is_zero(v)) P::mac_push(mac, v, P::one());
     }
-    P::mac_push(mac, a, b);
-    v = P::mac_value(mac);
-    stream_set(this, mac, (int64_t)v);
+    return mac;
   }
-  Num &operator+=(const Prod<P> &p) {
-    mac_push(p.a, p.b);
+  void mac_close(ieee754_mac *mac) {
+    v = P::mac_value(mac);
+    stream_set(this, mac, (int64_t)v, P::format_id());
+  }
+  void mac_push(word a, word b) {
+    ieee754_mac *mac = mac_open();
+    P::mac_push(mac, a, b);
+    mac_close(mac);
+  }
+  void mac_push(const Sum<P> &s, bool neg) {  // the terms of a pending sum
+    if (s.mac) return mac_push(neg ? P::neg(s.value()) : s.value(), P::one());
+    ieee754_mac *mac = mac_open();
+    for (int i = 0; i < s.n; i++) P::mac_push(mac, neg ? P::neg(s.a[i]) : s.a[i], s.b[i]);
+    mac_close(mac);
+  }
+  Num &operator+=(Sum<P> &&s) {
+    mac_push(s, false);
+    return *this;
+  }
+  Num &operator+=(const Sum<P> &s) {  // a named sum: its rounded value
+    mac_push(s.value(), P::one());
     return *this;
   }
   Num &operator+=(const Num &y) {
@@ -172,33 +327,36 @@ template <class P> class Num {
     mac_push(P::from_double((double)y), P::one());
     return *this;
   }
-
+  Num &operator-=(Sum<P> &&s) {
+    mac_push(s, true);
+    return *this;
+  }
+  Num &operator-=(const Sum<P> &s) {
+    mac_push(P::neg(s.value()), P::one());
+    return *this;
+  }
   Num &operator-=(const Num &y) {
-    v = P::sub(v, y.v);
-    stream_drop(this);
+    mac_push(P::neg(y.v), P::one());
     return *this;
   }
-  Num &operator-=(const Prod<P> &p) {  // x - a*b, fused
-    v = P::fma(P::neg(p.a), p.b, v);
-    stream_drop(this);
+  template <class T, class = typename std::enable_if<std::is_arithmetic<T>::value>::type>
+  Num &operator-=(T y) {
+    mac_push(P::neg(P::from_double((double)y)), P::one());
     return *this;
   }
+
   Num &operator*=(const Num &y) {
     v = P::mul(v, y.v);
     stream_drop(this);
     return *this;
   }
-  Num &operator*=(const Prod<P> &p) { return *this *= Num(p); }
+  Num &operator*=(const Sum<P> &s) { return *this *= Num(s); }
   Num &operator/=(const Num &y) {
     v = P::div(v, y.v);
     stream_drop(this);
     return *this;
   }
-  Num &operator/=(const Prod<P> &p) { return *this /= Num(p); }
-  template <class T, class = typename std::enable_if<std::is_arithmetic<T>::value>::type>
-  Num &operator-=(T y) {
-    return *this -= Num(y);
-  }
+  Num &operator/=(const Sum<P> &s) { return *this /= Num(s); }
   template <class T, class = typename std::enable_if<std::is_arithmetic<T>::value>::type>
   Num &operator*=(T y) {
     return *this *= Num(y);
@@ -233,56 +391,94 @@ template <class P> class Num {
 template <class P, class T, bool = std::is_arithmetic<T>::value> struct Arith {};
 template <class P, class T> struct Arith<P, T, true> {
   typedef Num<P> num;
-  typedef Prod<P> prod;
+  typedef Sum<P> sum;
   typedef bool boolean;
 };
+template <class P, class T> inline typename P::word code(T x) { return P::from_double((double)x); }
 
-// Products: pending
-template <class P> inline Prod<P> operator*(const Num<P> &a, const Num<P> &b) { return Prod<P>(a.v, b.v); }
-template <class P, class T> inline typename Arith<P, T>::prod operator*(const Num<P> &a, T b) {
-  return Prod<P>(a.v, P::from_double((double)b));
+// Products: pending; a pending sum times anything is rounded first
+template <class P> inline Sum<P> operator*(const Num<P> &a, const Num<P> &b) { return Sum<P>(a.v, b.v); }
+template <class P, class T> inline typename Arith<P, T>::sum operator*(const Num<P> &a, T b) {
+  return Sum<P>(a.v, code<P>(b));
 }
-template <class P, class T> inline typename Arith<P, T>::prod operator*(T a, const Num<P> &b) {
-  return Prod<P>(P::from_double((double)a), b.v);
+template <class P, class T> inline typename Arith<P, T>::sum operator*(T a, const Num<P> &b) {
+  return Sum<P>(code<P>(a), b.v);
 }
-// a product of a rounded product
-template <class P> inline Prod<P> operator*(const Prod<P> &p, const Num<P> &b) { return Prod<P>(p.round(), b.v); }
-template <class P> inline Prod<P> operator*(const Num<P> &a, const Prod<P> &p) { return Prod<P>(a.v, p.round()); }
-template <class P> inline Prod<P> operator*(const Prod<P> &p, const Prod<P> &q) { return Prod<P>(p.round(), q.round()); }
-template <class P, class T> inline typename Arith<P, T>::prod operator*(const Prod<P> &p, T b) {
-  return Prod<P>(p.round(), P::from_double((double)b));
+template <class P> inline Sum<P> operator*(const Sum<P> &s, const Num<P> &b) { return Sum<P>(s.value(), b.v); }
+template <class P> inline Sum<P> operator*(const Num<P> &a, const Sum<P> &s) { return Sum<P>(a.v, s.value()); }
+template <class P> inline Sum<P> operator*(const Sum<P> &s, const Sum<P> &t) { return Sum<P>(s.value(), t.value()); }
+template <class P, class T> inline typename Arith<P, T>::sum operator*(const Sum<P> &s, T b) {
+  return Sum<P>(s.value(), code<P>(b));
 }
-template <class P, class T> inline typename Arith<P, T>::prod operator*(T a, const Prod<P> &p) {
-  return Prod<P>(P::from_double((double)a), p.round());
+template <class P, class T> inline typename Arith<P, T>::sum operator*(T a, const Sum<P> &s) {
+  return Sum<P>(code<P>(a), s.value());
 }
-template <class P> inline Prod<P> operator-(const Prod<P> &p) { return Prod<P>(P::neg(p.a), p.b); }
-template <class P> inline Prod<P> operator+(const Prod<P> &p) { return p; }
+template <class P> inline Sum<P> operator-(Sum<P> &&s) {
+  s.negate();
+  return std::move(s);
+}
+template <class P> inline Num<P> operator-(const Sum<P> &s) { return Num<P>::raw(P::neg(s.value())); }
+template <class P> inline Sum<P> operator+(Sum<P> &&s) { return std::move(s); }
+template <class P> inline Num<P> operator+(const Sum<P> &s) { return Num<P>(s); }
 
-// Sums and differences: rounded once; with a product, fused
+// Sums and differences: a value and a value, rounded once; with a pending sum (an rvalue: an
+// expression's), its terms extended; a named sum is its rounded value
 template <class P> inline Num<P> operator+(const Num<P> &a, const Num<P> &b) { return Num<P>::raw(P::add(a.v, b.v)); }
 template <class P> inline Num<P> operator-(const Num<P> &a, const Num<P> &b) { return Num<P>::raw(P::sub(a.v, b.v)); }
-template <class P> inline Num<P> operator+(const Prod<P> &p, const Num<P> &c) { return Num<P>::raw(P::fma(p.a, p.b, c.v)); }
-template <class P> inline Num<P> operator+(const Num<P> &c, const Prod<P> &p) { return Num<P>::raw(P::fma(p.a, p.b, c.v)); }
-template <class P> inline Num<P> operator-(const Prod<P> &p, const Num<P> &c) {
-  return Num<P>::raw(P::fma(p.a, p.b, P::neg(c.v)));
+template <class P> inline Sum<P> operator+(Sum<P> &&s, const Num<P> &c) {
+  s.push(c.v, P::one());
+  return std::move(s);
 }
-template <class P> inline Num<P> operator-(const Num<P> &c, const Prod<P> &p) {
-  return Num<P>::raw(P::fma(P::neg(p.a), p.b, c.v));
+template <class P> inline Sum<P> operator-(Sum<P> &&s, const Num<P> &c) {
+  s.push(P::neg(c.v), P::one());
+  return std::move(s);
 }
-template <class P> inline Num<P> operator+(const Prod<P> &p, const Prod<P> &q) { return p + Num<P>(q); }
-template <class P> inline Num<P> operator-(const Prod<P> &p, const Prod<P> &q) { return p - Num<P>(q); }
-#define EMU_MIX(op)                                                                                 \
-  template <class P, class T> inline typename Arith<P, T>::num operator op(const Num<P> &a, T b) {  \
-    return a op Num<P>(b);                                                                          \
-  }                                                                                                 \
-  template <class P, class T> inline typename Arith<P, T>::num operator op(T a, const Num<P> &b) {  \
-    return Num<P>(a) op b;                                                                          \
-  }                                                                                                 \
-  template <class P, class T> inline typename Arith<P, T>::num operator op(const Prod<P> &a, T b) { \
-    return a op Num<P>(b);                                                                          \
-  }                                                                                                 \
-  template <class P, class T> inline typename Arith<P, T>::num operator op(T a, const Prod<P> &b) { \
-    return Num<P>(a) op b;                                                                          \
+template <class P> inline Sum<P> operator+(const Num<P> &c, Sum<P> &&s) {
+  s.push_front(c.v, P::one());
+  return std::move(s);
+}
+template <class P> inline Sum<P> operator-(const Num<P> &c, Sum<P> &&s) {
+  s.negate();
+  s.push_front(c.v, P::one());
+  return std::move(s);
+}
+template <class P> inline Sum<P> operator+(Sum<P> &&s, Sum<P> &&t) {
+  s.append(std::move(t));
+  return std::move(s);
+}
+template <class P> inline Sum<P> operator-(Sum<P> &&s, Sum<P> &&t) {
+  t.negate();
+  s.append(std::move(t));
+  return std::move(s);
+}
+template <class P> inline Sum<P> operator+(Sum<P> &&s, const Sum<P> &t) { return std::move(s) + Num<P>(t); }
+template <class P> inline Sum<P> operator-(Sum<P> &&s, const Sum<P> &t) { return std::move(s) - Num<P>(t); }
+template <class P> inline Sum<P> operator+(const Sum<P> &t, Sum<P> &&s) { return Num<P>(t) + std::move(s); }
+template <class P> inline Sum<P> operator-(const Sum<P> &t, Sum<P> &&s) { return Num<P>(t) - std::move(s); }
+template <class P> inline Num<P> operator+(const Sum<P> &s, const Num<P> &c) { return Num<P>(s) + c; }
+template <class P> inline Num<P> operator-(const Sum<P> &s, const Num<P> &c) { return Num<P>(s) - c; }
+template <class P> inline Num<P> operator+(const Num<P> &c, const Sum<P> &s) { return c + Num<P>(s); }
+template <class P> inline Num<P> operator-(const Num<P> &c, const Sum<P> &s) { return c - Num<P>(s); }
+template <class P> inline Num<P> operator+(const Sum<P> &s, const Sum<P> &t) { return Num<P>(s) + Num<P>(t); }
+template <class P> inline Num<P> operator-(const Sum<P> &s, const Sum<P> &t) { return Num<P>(s) - Num<P>(t); }
+#define EMU_MIX(op)                                                                                  \
+  template <class P, class T> inline typename Arith<P, T>::num operator op(const Num<P> &a, T b) {   \
+    return a op Num<P>(b);                                                                           \
+  }                                                                                                  \
+  template <class P, class T> inline typename Arith<P, T>::num operator op(T a, const Num<P> &b) {   \
+    return Num<P>(a) op b;                                                                           \
+  }                                                                                                  \
+  template <class P, class T> inline typename Arith<P, T>::sum operator op(Sum<P> &&s, T b) {        \
+    return std::move(s) op Num<P>(b);                                                                \
+  }                                                                                                  \
+  template <class P, class T> inline typename Arith<P, T>::sum operator op(T a, Sum<P> &&s) {        \
+    return Num<P>(a) op std::move(s);                                                                \
+  }                                                                                                  \
+  template <class P, class T> inline typename Arith<P, T>::num operator op(const Sum<P> &s, T b) {   \
+    return Num<P>(s) op Num<P>(b);                                                                   \
+  }                                                                                                  \
+  template <class P, class T> inline typename Arith<P, T>::num operator op(T a, const Sum<P> &s) {   \
+    return Num<P>(a) op Num<P>(s);                                                                   \
   }
 EMU_MIX(+)
 EMU_MIX(-)
@@ -290,15 +486,15 @@ EMU_MIX(-)
 
 // Quotients
 template <class P> inline Num<P> operator/(const Num<P> &a, const Num<P> &b) { return Num<P>::raw(P::div(a.v, b.v)); }
-template <class P> inline Num<P> operator/(const Prod<P> &a, const Num<P> &b) { return Num<P>(a) / b; }
-template <class P> inline Num<P> operator/(const Num<P> &a, const Prod<P> &b) { return a / Num<P>(b); }
-template <class P> inline Num<P> operator/(const Prod<P> &a, const Prod<P> &b) { return Num<P>(a) / Num<P>(b); }
+template <class P> inline Num<P> operator/(const Sum<P> &a, const Num<P> &b) { return Num<P>(a) / b; }
+template <class P> inline Num<P> operator/(const Num<P> &a, const Sum<P> &b) { return a / Num<P>(b); }
+template <class P> inline Num<P> operator/(const Sum<P> &a, const Sum<P> &b) { return Num<P>(a) / Num<P>(b); }
 template <class P, class T> inline typename Arith<P, T>::num operator/(const Num<P> &a, T b) { return a / Num<P>(b); }
 template <class P, class T> inline typename Arith<P, T>::num operator/(T a, const Num<P> &b) { return Num<P>(a) / b; }
-template <class P, class T> inline typename Arith<P, T>::num operator/(const Prod<P> &a, T b) {
+template <class P, class T> inline typename Arith<P, T>::num operator/(const Sum<P> &a, T b) {
   return Num<P>(a) / Num<P>(b);
 }
-template <class P, class T> inline typename Arith<P, T>::num operator/(T a, const Prod<P> &b) {
+template <class P, class T> inline typename Arith<P, T>::num operator/(T a, const Sum<P> &b) {
   return Num<P>(a) / Num<P>(b);
 }
 
@@ -310,23 +506,23 @@ template <class P> inline bool operator<=(const Num<P> &a, const Num<P> &b) { re
 template <class P> inline bool operator>=(const Num<P> &a, const Num<P> &b) { return P::le(b.v, a.v); }
 template <class P> inline bool operator==(const Num<P> &a, const Num<P> &b) { return P::eq(a.v, b.v); }
 template <class P> inline bool operator!=(const Num<P> &a, const Num<P> &b) { return !P::eq(a.v, b.v); }
-#define EMU_CMP(op)                                                                                       \
-  template <class P, class T> inline typename Arith<P, T>::boolean operator op(const Num<P> &a, T b) {    \
-    return P::to_double(a.v) op(double) b;                                                                \
-  }                                                                                                       \
-  template <class P, class T> inline typename Arith<P, T>::boolean operator op(T a, const Num<P> &b) {    \
-    return (double)a op P::to_double(b.v);                                                                \
-  }                                                                                                       \
-  template <class P> inline bool operator op(const Prod<P> &a, const Num<P> &b) { return Num<P>(a) op b; } \
-  template <class P> inline bool operator op(const Num<P> &a, const Prod<P> &b) { return a op Num<P>(b); } \
-  template <class P> inline bool operator op(const Prod<P> &a, const Prod<P> &b) {                        \
-    return Num<P>(a) op Num<P>(b);                                                                        \
-  }                                                                                                       \
-  template <class P, class T> inline typename Arith<P, T>::boolean operator op(const Prod<P> &a, T b) {   \
-    return Num<P>(a) op b;                                                                                \
-  }                                                                                                       \
-  template <class P, class T> inline typename Arith<P, T>::boolean operator op(T a, const Prod<P> &b) {   \
-    return a op Num<P>(b);                                                                                \
+#define EMU_CMP(op)                                                                                     \
+  template <class P, class T> inline typename Arith<P, T>::boolean operator op(const Num<P> &a, T b) {  \
+    return P::to_double(a.v) op(double) b;                                                              \
+  }                                                                                                     \
+  template <class P, class T> inline typename Arith<P, T>::boolean operator op(T a, const Num<P> &b) {  \
+    return (double)a op P::to_double(b.v);                                                              \
+  }                                                                                                     \
+  template <class P> inline bool operator op(const Sum<P> &a, const Num<P> &b) { return Num<P>(a) op b; } \
+  template <class P> inline bool operator op(const Num<P> &a, const Sum<P> &b) { return a op Num<P>(b); } \
+  template <class P> inline bool operator op(const Sum<P> &a, const Sum<P> &b) {                        \
+    return Num<P>(a) op Num<P>(b);                                                                      \
+  }                                                                                                     \
+  template <class P, class T> inline typename Arith<P, T>::boolean operator op(const Sum<P> &a, T b) {  \
+    return Num<P>(a) op b;                                                                              \
+  }                                                                                                     \
+  template <class P, class T> inline typename Arith<P, T>::boolean operator op(T a, const Sum<P> &b) {  \
+    return a op Num<P>(b);                                                                              \
   }
 EMU_CMP(<)
 EMU_CMP(>)
@@ -356,7 +552,7 @@ template <class P> inline Num<P> fma(const Num<P> &a, const Num<P> &b, const Num
   return Num<P>::raw(P::fma(a.v, b.v, c.v));
 }
 template <class P> inline Num<P> sqrt(const Num<P> &a) { return Num<P>::raw(P::sqrt(a.v)); }
-template <class P> inline Num<P> sqrt(const Prod<P> &a) { return sqrt(Num<P>(a)); }
+template <class P> inline Num<P> sqrt(const Sum<P> &a) { return sqrt(Num<P>(a)); }
 template <class P> inline Num<P> fabs(const Num<P> &a) { return P::neg_sign(a.v) ? -a : a; }
 template <class P> inline Num<P> abs(const Num<P> &a) { return fabs(a); }
 template <class P> inline Num<P> fmin(const Num<P> &a, const Num<P> &b) { return b < a ? b : a; }
@@ -396,7 +592,7 @@ EMU_F2(atan2) EMU_F2(fmod) EMU_F2(hypot) EMU_F2(pow)
 #undef EMU_F2
 
 template <class P> inline std::ostream &operator<<(std::ostream &os, const Num<P> &a) { return os << P::to_double(a.v); }
-template <class P> inline std::ostream &operator<<(std::ostream &os, const Prod<P> &a) { return os << Num<P>(a); }
+template <class P> inline std::ostream &operator<<(std::ostream &os, const Sum<P> &a) { return os << Num<P>(a); }
 template <class P> inline std::istream &operator>>(std::istream &is, Num<P> &a) {
   double x;
   if (is >> x) a = Num<P>(x);
@@ -407,16 +603,17 @@ template <class P> inline std::istream &operator>>(std::istream &is, Num<P> &a) 
 // IEEE 754: Float's units (ieee754_model.h): add, sub, mul, div, sqrt, ffma and fmac, each
 // pack_raw of the core's raw result. KIND: the special values (IEEE754_SPECIAL_*), by default
 // those of the OCP formats below 9 bits (E4M3: no infinities, one NaN). The MAC: fmac with
-// no left guard bits and RG right guard bits.
+// no left guard bits and RG right guard bits (default 8).
 //
 // Calls are parenthesized: other libraries' headers define function-like macros of these names.
 //
 template <int DW, int EW, int KIND = (DW < 8 ? IEEE754_SPECIAL_FINITE : DW == 8 && EW == 4 ? IEEE754_SPECIAL_FN
                                                                                            : IEEE754_SPECIAL_IEEE),
-          int RG = 0>
+          int RG = 8>
 struct Ieee {
   typedef int64_t word;  // the encoding, in the low DW bits
   static const int dw = DW, ew = EW;
+  static long format_id() { return 0; }
   struct Kind {  // the special values of the format, for one call
     Kind() {
       if (KIND != IEEE754_SPECIAL_IEEE) ieee754_set_special(KIND);
@@ -470,7 +667,9 @@ struct Ieee {
   static word one() { return (word)(((1ull << (EW - 1)) - 1) << (DW - EW - 1)); }
   static ieee754_mac *mac_new() {
     Kind k;
-    return (ieee754_mac_new)(DW, EW, 0, RG);
+    ieee754_mac *m = (ieee754_mac_new)(DW, EW, 0, RG);
+    ieee754_mac_set_fast(m, 1);  // the same results, without the pipeline's registers
+    return m;
   }
   static void mac_push(ieee754_mac *mac, word a, word b) { (ieee754_mac_push)(mac, (uint64_t)a, (uint64_t)b); }
   static word mac_value(const ieee754_mac *mac) {

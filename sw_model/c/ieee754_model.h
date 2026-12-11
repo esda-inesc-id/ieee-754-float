@@ -109,6 +109,13 @@ typedef struct ieee754_mac ieee754_mac;
 // (lguard_w + rguard_w + 2 * (data_w - exp_w) + 5 <= 256).
 ieee754_mac *ieee754_mac_new(int data_w, int exp_w, int lguard_w, int rguard_w);
 void ieee754_mac_free(ieee754_mac *mac);
+// Ends a stream without its result: a new stream starts at the next push
+void ieee754_mac_clear(ieee754_mac *mac);
+// 1: the pipeline computed without its registers, for products pushed back to back as
+// ieee754_mac_push does (the same results and statistics, several times faster; the
+// stream's value read without a copy); 0 (default): clocked register by register as the RTL.
+// Clears the stream.
+void ieee754_mac_set_fast(ieee754_mac *mac, int fast);
 // A copy of the unit and its stream so far: finishing the copy gives the sum of the products
 // pushed until now, and the original stream goes on.
 ieee754_mac *ieee754_mac_copy(const ieee754_mac *mac);
@@ -185,6 +192,9 @@ unsigned ieee754_sqrt_raw(ieee754_u128 a, int data_w, int exp_w, int *sign, uint
 // a*b + c, exact (ffma: the fmac stream a*b, c*1.0 with no guard bits)
 unsigned ieee754_fma_raw(ieee754_u128 a, ieee754_u128 b, ieee754_u128 c, int data_w, int exp_w, int *sign,
                          uint64_t *exp, ieee754_u128 *man);
+// Tests: 1 computes ieee754_fma_raw (and ieee754_fma) on the fmac model only, as the RTL's
+// stream a*b, c*1.0; 0 (default) without the pipeline where it is the same (precisions 5 to 30)
+void ieee754_fma_mac_only(int on);
 // Rounds a raw result to the format (data_w, exp_w) in the current rounding mode, as the
 // units' pack (the special values as ieee754_set_special set them)
 ieee754_u128 ieee754_pack_raw(unsigned flags, int sign, uint64_t exp, ieee754_u128 man, int data_w, int exp_w);

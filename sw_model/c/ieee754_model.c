@@ -56,11 +56,15 @@ static u128 mask(int width) {
 static u128 shift_left(u128 value, uint32_t shift) { return shift >= 128 ? 0 : value << shift; }
 
 // cls: number of leading bits equal to symbol.
+// the index of the leading one (-1 for 0)
+static inline int msb128(u128 x) {
+  uint64_t hi = (uint64_t)(x >> 64), lo = (uint64_t)x;
+  return hi ? 127 - __builtin_clzll(hi) : lo ? 63 - __builtin_clzll(lo) : -1;
+}
+
 static uint32_t count_leading(u128 data, int width, int symbol) {
-  for (int i = width - 1; i >= 0; i--) {
-    if ((int)((data >> i) & 1) != symbol) return (uint32_t)(width - 1 - i);
-  }
-  return (uint32_t)width;
+  u128 x = (symbol ? ~data : data) & mask(width);
+  return (uint32_t)(width - 1 - msb128(x));
 }
 
 static format make_format(int data_w, int exp_w) {
@@ -637,6 +641,7 @@ double ieee754_to_double(uint64_t bits, int data_w, int exp_w) { return to_doubl
 // Accumulator words: native 128 bits, and 256 bits for formats up to binary128.
 typedef u128 word128;
 static inline word128 w128_from(u128 x) { return x; }
+static inline int w128_msb(word128 a) { return msb128(a); }
 static inline u128 w128_lo(word128 x) { return x; }
 static inline word128 w128_add(word128 a, word128 b) { return a + b; }
 static inline word128 w128_and(word128 a, word128 b) { return a & b; }
@@ -653,6 +658,7 @@ typedef struct {
   u128 lo, hi;
 } word256;
 static inline word256 w256_from(u128 x) { return (word256){x, 0}; }
+static inline int w256_msb(word256 a) { return a.hi ? 128 + msb128(a.hi) : msb128(a.lo); }
 static inline u128 w256_lo(word256 x) { return x.lo; }
 static inline word256 w256_add(word256 a, word256 b) {
   u128 lo = a.lo + b.lo;
@@ -724,8 +730,11 @@ struct ieee754_mac {
   int wide;  // a 256-bit accumulator word
   int pushed;
   int rnd;  // rounding mode at the last product
+  int fast;  // the pipeline without its registers (mac_fast_*)
   mac_regs128 r;
   mac_regs256 r2;
+  mac_fast128 s;
+  mac_fast256 s2;
 };
 
 // fmac and ffma also take precisions down to 2 (FP8, FP4), formats up to binary128 and
@@ -779,6 +788,23 @@ ieee754_mac *ieee754_mac_new(int data_w, int exp_w, int lguard_w, int rguard_w) 
 
 void ieee754_mac_free(ieee754_mac *mac) { free(mac); }
 
+void ieee754_mac_clear(ieee754_mac *mac) {
+  if (mac->fast) {
+    mac->s.n = 0;
+    mac->s2.n = 0;
+  } else {
+    memset(&mac->r, 0, sizeof mac->r);
+    memset(&mac->r2, 0, sizeof mac->r2);
+  }
+  mac->pushed = 0;
+}
+
+void ieee754_mac_set_fast(ieee754_mac *mac, int fast) {
+  ieee754_mac_clear(mac);
+  mac->fast = fast != 0;
+  ieee754_mac_clear(mac);
+}
+
 ieee754_mac *ieee754_mac_copy(const ieee754_mac *mac) {
   ieee754_mac *m = malloc(sizeof *m);
   if (m) *m = *mac;
@@ -806,7 +832,12 @@ void ieee754_mac_stats(const ieee754_mac *mac, long *accs, long *lagged, long *l
 }
 
 void ieee754_mac_push_w(ieee754_mac *mac, ieee754_u128 a, ieee754_u128 b) {
-  if (mac->wide)
+  if (mac->fast) {
+    if (mac->wide)
+      mac_fast_push256(&mac->c, &mac->s2, a, b);
+    else
+      mac_fast_push128(&mac->c, &mac->s, a, b);
+  } else if (mac->wide)
     mac_clock256(&mac->c, &mac->r2, 1, a, b);
   else
     mac_clock128(&mac->c, &mac->r, 1, a, b);
@@ -820,12 +851,25 @@ unsigned ieee754_mac_result_raw(ieee754_mac *mac, int *sign, uint64_t *exp, ieee
     return 16;
   }
   mac->pushed = 0;
+  if (mac->fast) {
+    unsigned flags = mac->wide ? mac_fast_raw256(&mac->c, &mac->s2, sign, exp, man)
+                               : mac_fast_raw128(&mac->c, &mac->s, sign, exp, man);
+    mac->s.n = mac->s2.n = 0;
+    return flags;
+  }
   return mac->wide ? mac_finish_raw256(&mac->c, &mac->r2, sign, exp, man)
                    : mac_finish_raw128(&mac->c, &mac->r, sign, exp, man);
 }
 
 ieee754_u128 ieee754_mac_result_w(ieee754_mac *mac) {
   if (!mac->pushed) return 0;
+  if (mac->fast) {
+    int s;
+    uint64_t e;
+    u128 m;
+    unsigned flags = ieee754_mac_result_raw(mac, &s, &e, &m);
+    return pack_raw(&mac->c.f, mac->rnd, flags, s, e, m);
+  }
   mac->pushed = 0;
   return mac->wide ? mac_finish256(&mac->c, &mac->r2, mac->rnd) : mac_finish128(&mac->c, &mac->r, mac->rnd);
 }
@@ -842,23 +886,116 @@ double ieee754_to_double_w(ieee754_u128 bits, int data_w, int exp_w) {
   return to_double(make_format(data_w, exp_w), bits);
 }
 
+// The special flags of a term a*b of an fmac stream (mac_flags)
+static unsigned term_flags(unpacked a, unpacked b) {
+  int nan = a.nan || b.nan || (a.inf && b.zero) || (a.zero && b.inf);
+  int inf = (a.inf || b.inf) && !nan;
+  int sign = a.sign ^ b.sign;
+  int zero = (a.zero || b.zero) && !nan;
+  return (unsigned)(zero && !sign) << 4 | (unsigned)(zero && sign) << 3 | (unsigned)(inf && sign) << 2 |
+         (unsigned)(inf && !sign) << 1 | (unsigned)nan;
+}
+
+// a*b + c exact for precisions 5 to 30 (the aligned sum fits 128 bits), the same raw result as
+// the stream a*b, c*1.0 (fma_raw_mac), without the pipeline: the terms X 2^(E - bias - 2 f_w),
+// added exactly, or with the smaller one as a sticky bit below the larger one when it is more
+// than 2 man_w + 3 bits below; then reduced to 2 man_w bits (a sticky bit) for normalize
+static unsigned fma_raw_fast(const format *f, unpacked ua, unpacked ub, unpacked uc, int *sign_o, uint64_t *exp_o,
+                             u128 *man_o) {
+  unpacked one = {0};
+  one.man = (u128)1 << f->f_w;
+  unsigned tp = term_flags(ua, ub), tc = term_flags(uc, one);
+  unsigned flags = (tp & tc & 0x18) | ((tp | tc) & 7);
+  if (flags) return raw_special(flags, sign_o, exp_o, man_o);
+  int mw = f->man_w;
+  int sp = ua.sign ^ ub.sign, sc = uc.sign;
+  u128 p = (ua.zero || ub.zero) ? 0 : ua.man * ub.man;
+  u128 c = uc.zero ? 0 : uc.man << f->f_w;
+  int64_t ep = (int64_t)ua.exp + (int64_t)ub.exp - f->bias, ec = (int64_t)uc.exp;
+  int s;
+  u128 sum;
+  int64_t e;
+  if (!p || !c) {
+    sum = p ? p : c;
+    s = p ? sp : sc;
+    e = p ? ep : ec;
+  } else {
+    int pbig = ep >= ec;
+    u128 big = pbig ? p : c, small = pbig ? c : p;
+    int sbig = pbig ? sp : sc;
+    int64_t d = pbig ? ep - ec : ec - ep;
+    int64_t lim = 2 * mw + 3;
+    if (d > lim) {  // the smaller term: a sticky bit
+      big <<= 3;
+      small = 1;
+      e = (pbig ? ep : ec) - 3;
+    } else {
+      big <<= d;
+      e = pbig ? ec : ep;
+    }
+    if (sp == sc) {
+      sum = big + small;
+      s = sp;
+    } else if (big >= small) {
+      sum = big - small;
+      s = sbig;
+    } else {
+      sum = small - big;
+      s = !sbig;
+    }
+  }
+  if (!sum) return raw_special(0, sign_o, exp_o, man_o);  // an exact cancellation
+  int t = msb128(sum), top = 2 * mw - 1;
+  if (t > top) {
+    int r = t - top;
+    sum = (sum >> r) | (u128)((sum & mask(r)) != 0);
+    e += r;
+  }
+  exp_t exp_norm;
+  u128 man_norm;
+  normalize(f, (exp_t)e & f->exp_mask, sum, 0, &exp_norm, &man_norm);
+  raw_out(f, 0, s, 0, exp_norm, man_norm, sign_o, exp_o, man_o);
+  // the fmac's form of a negative power of two: the two's complement of 2^(precision + 3),
+  // 0, one exponent down, above the smallest normal exponent
+  if (s && *man_o == (u128)1 << (mw + 2) && exp_signed(f, *exp_o) > 1) {
+    *man_o = 0;
+    *exp_o = (*exp_o - 1) & f->exp_mask;
+  }
+  return 0;
+}
+
 // ffma computes a*b + c correctly rounded, as the two-product stream a*b, c*1.0 of fmac
-// does with its default guards: the raw result of that stream
+// does with its default guards: the raw result of that stream (fma_raw_fast without the
+// pipeline, for precisions 5 to 30 with subnormals)
+static unsigned fma_raw_mac(ieee754_mac *m, ieee754_u128 a, ieee754_u128 b, ieee754_u128 c, int *sign,
+                            uint64_t *exp, ieee754_u128 *man) {
+  ieee754_mac_push_w(m, a, b);
+  ieee754_mac_push_w(m, c, (ieee754_u128)m->c.f.bias << m->c.f.f_w);  // c * 1.0
+  return ieee754_mac_result_raw(m, sign, exp, man);
+}
+
+static int fma_mac_only;  // tests: fma_raw on the fmac model only
+
 static unsigned fma_raw(ieee754_u128 a, ieee754_u128 b, ieee754_u128 c, int data_w, int exp_w, int *sign,
                         uint64_t *exp, ieee754_u128 *man) {
-  ieee754_mac m;
-  if (!mac_init(&m, data_w, exp_w, 0, 0)) return raw_special(RAW_NAN, sign, exp, man);
+  if (!mac_format_ok(data_w, exp_w)) return raw_special(RAW_NAN, sign, exp, man);
+  format f = make_format(data_w, exp_w);
+  f.subnormals = subnormal_mode;
   // invalid: a signaling NaN, infinity times zero (even with a quiet NaN addend), or
   // infinities of opposite signs added
-  unpacked ua = unpack(&m.c.f, a), ub = unpack(&m.c.f, b), uc = unpack(&m.c.f, c);
+  unpacked ua = unpack(&f, a), ub = unpack(&f, b), uc = unpack(&f, c);
   int inf_zero = (ua.inf && ub.zero) || (ua.zero && ub.inf);
   int p_inf = (ua.inf || ub.inf) && !ua.nan && !ub.nan && !inf_zero;
   if (ua.snan || ub.snan || uc.snan || inf_zero || (p_inf && uc.inf && (ua.sign ^ ub.sign) != uc.sign))
     exception_flags |= IEEE754_NV;
-  ieee754_mac_push_w(&m, a, b);
-  ieee754_mac_push_w(&m, c, (ieee754_u128)m.c.f.bias << m.c.f.f_w);  // c * 1.0
-  return ieee754_mac_result_raw(&m, sign, exp, man);
+  if (!fma_mac_only && subnormal_mode && f.man_w >= RAW_MIN_W && f.man_w <= 30)
+    return fma_raw_fast(&f, ua, ub, uc, sign, exp, man);
+  ieee754_mac m;
+  if (!mac_init(&m, data_w, exp_w, 0, 0)) return raw_special(RAW_NAN, sign, exp, man);
+  return fma_raw_mac(&m, a, b, c, sign, exp, man);
 }
+
+void ieee754_fma_mac_only(int on) { fma_mac_only = on != 0; }
 
 ieee754_u128 ieee754_fma_w(ieee754_u128 a, ieee754_u128 b, ieee754_u128 c, int data_w, int exp_w) {
   if (!mac_format_ok(data_w, exp_w)) return 0;
@@ -928,6 +1065,14 @@ ieee754_u128 ieee754_pack_raw(unsigned flags, int sign, uint64_t exp, ieee754_u1
 }
 
 unsigned ieee754_mac_peek_raw(const ieee754_mac *mac, int *sign, uint64_t *exp, ieee754_u128 *man) {
+  if (mac->fast) {
+    if (!mac->pushed) {
+      *sign = 0, *exp = 0, *man = 0;
+      return 16;
+    }
+    return mac->wide ? mac_fast_raw256(&mac->c, &mac->s2, sign, exp, man)
+                     : mac_fast_raw128(&mac->c, &mac->s, sign, exp, man);
+  }
   ieee754_mac m = *mac;
   return ieee754_mac_result_raw(&m, sign, exp, man);
 }

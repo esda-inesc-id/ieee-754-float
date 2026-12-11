@@ -1,6 +1,6 @@
-PT-Float<8,0x102>: 12720 results, 0 differ (Ptfloat3 vs emu::Num<emu::Ptf>)
-PT-Float<8,0x204>: 12720 results, 0 differ (Ptfloat3 vs emu::Num<emu::Ptf>)
-PT-Float<16,0x103>: 12720 results, 0 differ (Ptfloat3 vs emu::Num<emu::Ptf>)
-PT-Float<16,0x202>: 12720 results, 0 differ (Ptfloat3 vs emu::Num<emu::Ptf>)
-PT-Float<32,0x104>: 12720 results, 0 differ (Ptfloat3 vs emu::Num<emu::Ptf>)
-PT-Float<32,0x206>: 12720 results, 0 differ (Ptfloat3 vs emu::Num<emu::Ptf>)
+PT-Float<8,0x102>: 12720 results (11460 kind 0); Ptfloat3 vs emu::Num<emu::Ptf> with RG 0: 0 of kind 0 differ, 10 of kind 1 (after x -= y); with RG 8 (default): 21 differ
+PT-Float<8,0x204>: 12720 results (11460 kind 0); Ptfloat3 vs emu::Num<emu::Ptf> with RG 0: 0 of kind 0 differ, 6 of kind 1 (after x -= y); with RG 8 (default): 34 differ
+PT-Float<16,0x103>: 12720 results (11460 kind 0); Ptfloat3 vs emu::Num<emu::Ptf> with RG 0: 0 of kind 0 differ, 14 of kind 1 (after x -= y); with RG 8 (default): 14 differ
+PT-Float<16,0x202>: 12720 results (11460 kind 0); Ptfloat3 vs emu::Num<emu::Ptf> with RG 0: 0 of kind 0 differ, 15 of kind 1 (after x -= y); with RG 8 (default): 16 differ
+PT-Float<32,0x104>: 12720 results (11460 kind 0); Ptfloat3 vs emu::Num<emu::Ptf> with RG 0: 0 of kind 0 differ, 9 of kind 1 (after x -= y); with RG 8 (default): 9 differ
+PT-Float<32,0x206>: 12720 results (11460 kind 0); Ptfloat3 vs emu::Num<emu::Ptf> with RG 0: 0 of kind 0 differ, 10 of kind 1 (after x -= y); with RG 8 (default): 10 differ

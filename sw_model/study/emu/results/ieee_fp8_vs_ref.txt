@@ -4,7 +4,27 @@ ref dw=8 ew=5 kind=0: add 0 sub 0 mul 0 div 0 sqrt 0 mismatches
 RESULT ref dw=8 ew=5 0: 262400 ops, 0 mismatches
 ref dw=8 ew=4 kind=0: add 0 sub 0 mul 0 div 0 sqrt 0 mismatches
 RESULT ref dw=8 ew=4 0: 262400 ops, 0 mismatches
+MISMATCH old op3 a=0x1 b=0x1 got=0 ref=0x38
+MISMATCH old op3 a=0x1 b=0x2 got=0 ref=0x30
+MISMATCH old op3 a=0x1 b=0x3 got=0 ref=0x2b
+MISMATCH old op3 a=0x1 b=0x4 got=0 ref=0x28
+MISMATCH old op3 a=0x1 b=0x5 got=0 ref=0x25
 oldref dw=8 ew=4 kind=1: add 0 sub 0 mul 0 div 59004 sqrt 0 mismatches
 RESULT oldref dw=8 ew=4 1: 262144 ops, 59004 mismatches
+MISMATCH old op0 a=0 b=0x1 got=0 ref=0x1
+MISMATCH old op1 a=0 b=0x1 got=0 ref=0x81
+MISMATCH old op0 a=0 b=0x2 got=0 ref=0x2
+MISMATCH old op1 a=0 b=0x2 got=0 ref=0x82
+MISMATCH old op0 a=0 b=0x3 got=0 ref=0x3
+MISMATCH old op1 a=0 b=0x3 got=0 ref=0x83
+MISMATCH old op0 a=0 b=0x4 got=0 ref=0x4
+MISMATCH old op1 a=0 b=0x4 got=0 ref=0x84
+MISMATCH old op0 a=0 b=0x5 got=0 ref=0x5
+MISMATCH old op1 a=0 b=0x5 got=0 ref=0x85
+MISMATCH old op3 a=0x1 b=0x1 got=0 ref=0x3c
+MISMATCH old op3 a=0x1 b=0x2 got=0 ref=0x38
+MISMATCH old op3 a=0x1 b=0x3 got=0 ref=0x35
+MISMATCH old op3 a=0x1 b=0x4 got=0 ref=0x34
+MISMATCH old op3 a=0x1 b=0x5 got=0 ref=0x32
 oldref dw=8 ew=5 kind=0: add 61254 sub 61254 mul 0 div 54324 sqrt 0 mismatches
 RESULT oldref dw=8 ew=5 0: 262144 ops, 176832 mismatches

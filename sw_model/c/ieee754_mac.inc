@@ -8,13 +8,12 @@
 #define wf(op) CAT(CAT(w, W), op)
 #define REGS CAT(mac_regs, W)
 #define FN(name) CAT(name, W)
+#define FAST CAT(mac_fast, W)
 
 // cls: number of leading bits equal to symbol.
 static uint32_t FN(count_leading_w)(word data, int width, int symbol) {
-  for (int i = width - 1; i >= 0; i--) {
-    if (wf(_bit)(data, i) != symbol) return (uint32_t)(width - 1 - i);
-  }
-  return (uint32_t)width;
+  word x = wf(_and)(symbol ? wf(_not)(data) : data, wf(_mask)(width));
+  return (uint32_t)(width - 1 - wf(_msb)(x));
 }
 
 // Arithmetic right shift of a width-bit value.
@@ -340,7 +339,79 @@ static unsigned FN(mac_finish_raw)(mac_cfg *m, REGS *r, int *sign, uint64_t *exp
   return flags;
 }
 
+// The pipeline without its registers, for back-to-back pushes (ieee754_mac_set_fast): the
+// same results and statistics as clocking it. fmac_core.v's two-stage loop adds product k to
+// the accumulator of products k - 2, k - 4, ... (two interleaved accumulators, A[k % 2]; the
+// first two products start from zero); the drain fed back both, A[(n - 2) % 2] and
+// A[(n - 1) % 2], and added them, and normalized the sum. fmac_core1.v's one-cycle loop has
+// one accumulator, normalized at the end.
+typedef struct {
+  exp_t exp[2];
+  word man[2];
+  long n;  // products pushed
+  unsigned flags;
+} FAST;
+
+static void FN(mac_fast_push)(mac_cfg *m, FAST *s, u128 op_a, u128 op_b) {
+  const format *f = &m->f;
+  const format *ae = &m->af;
+  unpacked a = unpack(f, op_a);
+  unpacked b = unpack(f, op_b);
+  uint32_t a_lz = m->subnormals ? count_leading(a.man, f->man_w, 0) : 0;
+  uint32_t b_lz = m->subnormals ? count_leading(b.man, f->man_w, 0) : 0;
+  u128 a_man = shift_left(a.man, a_lz) & mask(f->man_w);
+  u128 b_man = shift_left(b.man, b_lz) & mask(f->man_w);
+  int mul_sign = a.sign ^ b.sign;
+  exp_t mul_exp = !(a_man && b_man) ? m->exp_zero : (a.exp + b.exp - (exp_t)f->bias - a_lz - b_lz) & ae->exp_mask;
+  word product = FN(mac_product)(m, wf(_mul)(a_man, b_man));
+  int k = m->loop1 ? 0 : (int)(s->n & 1);
+  REGS r;  // mac_feedback reads acc_exp and acc_man
+  r.acc_exp = s->exp[k];
+  r.acc_man = s->man[k];
+  exp_t b_exp;
+  word b_man_w;
+  FN(mac_feedback)(m, &r, m->loop1 ? s->n == 0 : s->n <= 1, 1, &b_exp, &b_man_w);
+  m->stat_accs++;
+  word big, small;
+  FN(mac_align)(m, mul_exp, product, mul_sign, b_exp, b_man_w, &s->exp[k], &big, &small);
+  s->man[k] = wf(_and)(wf(_add)(wf(_add)(big, small), wf(_from)((u128)mul_sign)), wf(_mask)(m->word_w));
+  REGS fl;  // mac_flags: the stream's flags so far, merged with this term's
+  fl.acc_flags = s->flags;
+  fl.valid_d1 = s->n != 0;
+  s->flags = FN(mac_flags)(&fl, 1, a, b);
+  s->n++;
+}
+
+// The stream's raw result (mac_finish_raw), the stream unchanged
+static unsigned FN(mac_fast_raw)(const mac_cfg *mc, const FAST *s, int *sign, uint64_t *exp, u128 *man) {
+  mac_cfg *m = (mac_cfg *)mc;  // mac_feedback without a product changes no statistics
+  REGS r;
+  if (m->loop1) {
+    r.acc_exp = s->exp[0];
+    r.acc_man = s->man[0];
+  } else {
+    exp_t x_exp = m->exp_zero, y_exp;
+    word x_man = wf(_from)(0), y_man, big, small;
+    if (s->n >= 2) {
+      r.acc_exp = s->exp[s->n & 1];
+      r.acc_man = s->man[s->n & 1];
+      FN(mac_feedback)(m, &r, 0, 0, &x_exp, &x_man);
+    }
+    r.acc_exp = s->exp[(s->n - 1) & 1];
+    r.acc_man = s->man[(s->n - 1) & 1];
+    FN(mac_feedback)(m, &r, 0, 0, &y_exp, &y_man);
+    FN(mac_align)(m, x_exp, x_man, 0, y_exp, y_man, &r.acc_exp, &big, &small);
+    r.acc_man = wf(_and)(wf(_add)(big, small), wf(_mask)(m->word_w));
+  }
+  exp_t e;
+  *sign = wf(_bit)(r.acc_man, m->word_w - 1);
+  FN(mac_normalize)(m, &r, &e, man);
+  *exp = e;
+  return s->flags;
+}
+
 #undef word
 #undef wf
 #undef REGS
 #undef FN
+#undef FAST

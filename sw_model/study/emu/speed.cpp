@@ -57,11 +57,13 @@ template <class P> void mac_time(const char *name) {
     a[i] = X[i];
     b[i] = Y[i];
   }
-  double tmac, tfma;
+  double tmac, tfma, tdot, tadd;
   F s = 0.0, r;
+  TIME(tadd, (r = a[i] + b[i]).v);
   TIME(tmac, (s += a[i] * b[i]).v);
   TIME(tfma, (r = a[i] * b[i] + a[i]).v);
-  printf("%-10s x += a*b %8.1f   c + a*b %8.1f\n", name, tmac, tfma);
+  TIME(tdot, (r = a[i] * b[i] + b[i] * a[(i + 1) % N]).v);
+  printf("%-10s %8.1f %8.1f %8.1f %8.1f\n", name, tadd, tmac, tfma, tdot);
 }
 
 template <class P> void num_time(double *ta, double *tm) {
@@ -156,7 +158,8 @@ int main() {
     num_time<emu::Any>(&ra, &rm);
     row(dw == 16 ? "takum16" : "takum32", oa, om, na, nm, ca, cm, ra, rm);
   }
-  printf("\nns per MAC accumulation and per fused multiply-add (emu::Num)\n");
+  printf("\nns per op of emu::Num: a + b, x += a*b (MAC stream), c + a*b (ffma), a*b + c*d (one MAC stream)\n");
+  printf("format          a+b  x+=a*b  c+a*b  a*b+c*d\n");
   mac_time<emu::Ieee<16, 5> >("binary16");
   mac_time<emu::Ieee<32, 8> >("binary32");
   mac_time<emu::Ptf<16, 0x103> >("ptf16.3f");

@@ -32,8 +32,11 @@ CPPDIR:=$(FLOAT_ROOT)/sw_model/cpp
 PTF_SW:=$(PTF_DIR)/software
 POSIT_SW:=$(POSIT_DIR)/software
 TAKUM_SW:=$(TAKUM_DIR)/software
-CFLAGS:=-std=gnu11 -O2 -Wall -Wno-unused-function
-CXXFLAGS:=-std=c++11 -O2 -Wall
+# -flto: the cores inlined into the policies at link time (little gain measured; -O3 made the
+# PT-Float library slower); the previous IEEE model (symbols renamed with objcopy) without it
+CFLAGS:=-std=gnu11 -O2 -flto -Wall -Wno-unused-function
+CXXFLAGS:=-std=c++11 -O2 -flto -Wall
+OLD_CFLAGS:=-std=gnu11 -O2 -Wall -Wno-unused-function
 NICE:=nice -n 19
 
 $(B)/.dir:
@@ -45,7 +48,7 @@ $(B)/model.o: $(MODEL)/ieee754_model.c $(MODEL)/ieee754_model.h $(MODEL)/ieee754
 $(B)/old_model.o: $(B)/.dir
 	mkdir -p $(B)/old
 	for f in ieee754_model.c ieee754_model.h ieee754_mac.inc; do git -C $(FLOAT_ROOT) show $(OLD_FLOAT_REV):sw_model/c/$$f > $(B)/old/$$f; done
-	gcc $(CFLAGS) -c $(B)/old/ieee754_model.c -o $(B)/old/model.o
+	gcc $(OLD_CFLAGS) -c $(B)/old/ieee754_model.c -o $(B)/old/model.o
 	nm $(B)/old/model.o | awk '$$2=="T"{print $$3" old_"$$3}' > $(B)/old/syms.txt
 	objcopy --redefine-syms=$(B)/old/syms.txt $(B)/old/model.o $@
 
@@ -85,6 +88,8 @@ ieee: $(B)/ieee_check
 	  for s in 1 2 3 4; do echo "oldrnd 32 8 2000000 $$s"; done; echo "oldrnd 64 11 1000000 9"; \
 	  echo "oldrnd 16 5 2000000 5"; echo "oldrnd 16 8 2000000 6"; } | \
 	  $(NICE) xargs -P $(JOBS) -L 1 $(B)/ieee_check > $(R)/ieee_old_vs_new.raw 2>&1
+	{ for f in "16 5" "16 8" "32 8" "64 11" "8 4" "8 5" "12 5"; do for g in 0 8; do echo "oldmac $$f 20000 3 $$g"; done; done; } | \
+	  $(NICE) xargs -P $(JOBS) -L 1 $(B)/ieee_check >> $(R)/ieee_old_vs_new.raw 2>&1
 	grep -h RESULT $(R)/ieee_old_vs_new.raw | sort > $(R)/ieee_old_vs_new.txt
 	grep -h MISMATCH $(R)/ieee_old_vs_new.raw | head -50 >> $(R)/ieee_old_vs_new.txt
 	for a in "ref 8 4 1" "ref 8 5 0" "ref 8 4 0" "oldref 8 4 1" "oldref 8 5 0"; do $(B)/ieee_check $$a; done > $(R)/ieee_fp8_vs_ref.txt
@@ -107,6 +112,11 @@ fam: $(B)/ptf_check $(B)/posit_check $(B)/takum_check
 	  $(NICE) xargs -P $(JOBS) -I{} sh -c "{}" > $(R)/fam_raw_vs_lib.raw 2>&1
 	grep -h RESULT $(R)/fam_raw_vs_lib.raw | sort -k2,4 > $(R)/fam_raw_vs_lib.txt
 	grep -h MISMATCH $(R)/fam_raw_vs_lib.raw | sort | uniq | head -200 >> $(R)/fam_raw_vs_lib.txt
+	grep -h ^RESULT $(R)/fam_raw_vs_lib.raw | sed 's/[(),:]/ /g' | awk '{fam=($$4 ~ /^m=/)?"ptf "$$4:($$4=="p=2"?"posit":"takum"); \
+	  k=fam" "$$2" "$$3; ops[k]+=$$6; mm[k]+=$$7; for(i=8;i<=NF;i++){if($$i=="exact"){ex[k]+=$$(i+1)} if($$i=="double"){db[k]+=$$(i+1)} \
+	  if($$i=="lib"){lb[k]+=$$(i+1)}}} END{for(k in ops) printf "%-22s %13d ops  %d mismatches vs lib  sqrt/fma vs exact %d  sqrt vs double %d  fma vs lib %d\n",k,ops[k],mm[k],ex[k],db[k],lb[k]}' | \
+	  sort > $(R)/fam_summary.txt
+	cat $(R)/fam_summary.txt
 
 # the class programs: Ptfloat3 (PTF_REF_REV's sources, the previous Float model) and emu
 class: $(B)/old_model.o $(B)/model.o $(B)/ptf.o
@@ -122,9 +132,11 @@ class: $(B)/old_model.o $(B)/model.o $(B)/ptf.o
 	  g++ -O2 -w $$D $$OREF -c $(B)/ref/ieee754/ieee754.c -o $$t.ieee.o; \
 	  g++ -O2 -w -DUSE_REF $$D $$OREF class_prog.cpp $$t.lib.o $$t.cls.o $$t.ieee.o $(B)/ref/old_model.o -lm -o $$t.ref; \
 	  g++ $(CXXFLAGS) $$D $$NEW class_prog.cpp $(B)/ptf.o $(B)/model.o -lm -o $$t.emu; \
-	  $$t.ref > $$t.ref.txt; $$t.emu > $$t.emu.txt; \
-	  n=$$(tail -n +2 $$t.ref.txt | wc -l); d=$$(diff <(tail -n +2 $$t.ref.txt) <(tail -n +2 $$t.emu.txt) | grep -c '^<'); \
-	  echo "PT-Float<$$1,$$2>: $$n results, $$d differ (Ptfloat3 vs emu::Num<emu::Ptf>)"; \
+	  g++ $(CXXFLAGS) -DEMU_RG=0 $$D $$NEW class_prog.cpp $(B)/ptf.o $(B)/model.o -lm -o $$t.emu0; \
+	  $$t.ref > $$t.ref.txt; $$t.emu > $$t.emu.txt; $$t.emu0 > $$t.emu0.txt; \
+	  n=$$(tail -n +2 $$t.ref.txt | wc -l); n0=$$(tail -n +2 $$t.ref.txt | awk '$$2==0' | wc -l); \
+	  dk() { paste -d' ' <(tail -n +2 $$t.ref.txt) <(tail -n +2 $$1) | awk -v k=$$2 '($$2==k || k<0) && $$3!=$$6' | wc -l; }; \
+	  echo "PT-Float<$$1,$$2>: $$n results ($$n0 kind 0); Ptfloat3 vs emu::Num<emu::Ptf> with RG 0: $$(dk $$t.emu0.txt 0) of kind 0 differ, $$(dk $$t.emu0.txt 1) of kind 1 (after x -= y); with RG 8 (default): $$(dk $$t.emu.txt -1) differ"; \
 	  if [ $$1 = 16 ] && [ $$2 = 0x103 ]; then \
 	    g++ -O2 -w -DUSE_REF $$D $$OREF class_hazard.cpp $$t.lib.o $$t.cls.o $$t.ieee.o $(B)/ref/old_model.o -lm -o $$t.hz_ref; \
 	    g++ $(CXXFLAGS) $$D $$NEW class_hazard.cpp $(B)/ptf.o $(B)/model.o -lm -o $$t.hz_emu; \
