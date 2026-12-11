@@ -10,7 +10,10 @@
 // also take precisions data_w - exp_w from 2 (FP8 E5M2 and E4M3, FP4 E2M1) to 113, with
 // 2 <= exp_w <= 60 (the wide exponents of other formats' cores, e.g. PT-Float's) and
 // data_w <= 128 (binary128), through the _w functions, whose operands and results are raw
-// encodings in the low data_w bits of an ieee754_u128.
+// encodings in the low data_w bits of an ieee754_u128. add, sub, mul and div also take
+// precisions from 2 (FP8 E4M3 and E5M2), on datapaths widened to 5 bits of precision and
+// folded back into the sticky bit (before, precisions below 5 shifted by negative amounts
+// and gave wrong results); sqrt keeps the limits above (ieee754_sqrt_raw takes FP8).
 
 #ifndef IEEE754_MODEL_H
 #define IEEE754_MODEL_H
@@ -155,6 +158,38 @@ ieee754_u128 ieee754_mac_result_w(ieee754_mac *mac);
 // when negative), as the core's res_sign, res_exp and res_man; the return value is the
 // special flags {+0, -0, -inf, +inf, NaN} (bits 4 to 0), 0 for a number.
 unsigned ieee754_mac_result_raw(ieee754_mac *mac, int *sign, uint64_t *exp, ieee754_u128 *man);
+
+// Raw core operations: the result of Float's add, sub, mul, div, sqrt and ffma cores before
+// rounding, for the formats whose units unpack their operands into a core of Float (posits,
+// PT-Floats, takums) and round the result once with their own pack. Operands are raw
+// encodings of the core format (data_w, exp_w) in the low data_w bits; the results have the
+// convention of ieee754_mac_result_raw: the sign, the exponent (exp_w + 2 bits, two's
+// complement, biased) and the significand (precision + 3 bits, the last one sticky; the two's
+// complement of the magnitude when the sign is 1), whose leading one, at bit precision + 2,
+// weighs 2^(exp - bias); the return value is the special flags {+0, -0, -inf, +inf, NaN}
+// (bits 4 to 0), 0 for a number (a zero significand with flags 0: an exact cancellation,
+// +0, or -0 rounding toward -infinity). The IEEE exceptions known before rounding (NV, DZ)
+// are raised; ieee754_pack_raw raises the others. Formats: data_w <= 128, 2 <= exp_w <= 60,
+// 2 <= data_w - exp_w <= 60 (ieee754_raw_format_ok); otherwise the result is NaN.
+// ieee754_add(a, b) is ieee754_pack_raw of ieee754_add_raw(a, b), and so on.
+int ieee754_raw_format_ok(int data_w, int exp_w);
+unsigned ieee754_add_raw(ieee754_u128 a, ieee754_u128 b, int data_w, int exp_w, int *sign, uint64_t *exp,
+                         ieee754_u128 *man);
+unsigned ieee754_sub_raw(ieee754_u128 a, ieee754_u128 b, int data_w, int exp_w, int *sign, uint64_t *exp,
+                         ieee754_u128 *man);
+unsigned ieee754_mul_raw(ieee754_u128 a, ieee754_u128 b, int data_w, int exp_w, int *sign, uint64_t *exp,
+                         ieee754_u128 *man);
+unsigned ieee754_div_raw(ieee754_u128 a, ieee754_u128 b, int data_w, int exp_w, int *sign, uint64_t *exp,
+                         ieee754_u128 *man);
+unsigned ieee754_sqrt_raw(ieee754_u128 a, int data_w, int exp_w, int *sign, uint64_t *exp, ieee754_u128 *man);
+// a*b + c, exact (ffma: the fmac stream a*b, c*1.0 with no guard bits)
+unsigned ieee754_fma_raw(ieee754_u128 a, ieee754_u128 b, ieee754_u128 c, int data_w, int exp_w, int *sign,
+                         uint64_t *exp, ieee754_u128 *man);
+// Rounds a raw result to the format (data_w, exp_w) in the current rounding mode, as the
+// units' pack (the special values as ieee754_set_special set them)
+ieee754_u128 ieee754_pack_raw(unsigned flags, int sign, uint64_t exp, ieee754_u128 man, int data_w, int exp_w);
+// The raw sum of a stream so far, which goes on (ieee754_mac_result_raw of a copy)
+unsigned ieee754_mac_peek_raw(const ieee754_mac *mac, int *sign, uint64_t *exp, ieee754_u128 *man);
 
 #ifdef __cplusplus
 }

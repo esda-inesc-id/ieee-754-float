@@ -1,0 +1,17 @@
+binary16   s=6.4609375 f=3.275390625 g=-3.474609375 h=1.5 q=-15 t=3.375 lt=1
+e4m3       s=6.5 f=3.25 g=-3.5 h=1.5 q=-15 t=3.5 lt=1
+posit16    s=6.462890625 f=3.275390625 g=-3.474609375 h=1.5 q=-15 t=3.375 lt=1
+ptf16.3f   s=6.4609375 f=3.275390625 g=-3.474609375 h=1.5 q=-15 t=3.375 lt=1
+takum16    s=6.4609375 f=3.275390625 g=-3.474609375 h=1.5 q=-15 t=3.375 lt=1
+any p16    s=6.462890625 f=3.275390625 g=-3.474609375 h=1.5 q=-15 t=3.375 lt=1
+binary16   semantics: 480000 checks, 0 mismatches
+e4m3       semantics: 480000 checks, 0 mismatches
+binary32   semantics: 480000 checks, 0 mismatches
+posit16    semantics: 480000 checks, 0 mismatches
+posit32    semantics: 480000 checks, 0 mismatches
+ptf16.3f   semantics: 480000 checks, 0 mismatches
+A32b       semantics: 480000 checks, 0 mismatches
+takum16    semantics: 480000 checks, 0 mismatches
+any p16    semantics: 480000 checks, 0 mismatches
+any tk32   semantics: 480000 checks, 0 mismatches
+emu_smoke: PASS

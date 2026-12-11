@@ -2,8 +2,8 @@
 #
 # make run CPROG=<example>|all|ieee754_tests   build and run a C++ program
 # make run PYPROG=<program> ARGS="..."         run a program in python/
-# make test                                    self-checks and math library accuracy,
-#                                              needs no RTL tools
+# make test                                    self-checks, raw core ops and math library
+#                                              accuracy, needs no RTL tools
 # make check                                   bit-accuracy against TestFloat and the RTL
 # make fmac-accuracy                            fmac accuracy study (needs MPFR)
 # make fma-formats                              ffma test, FP4 to binary128 (needs MPFR)
@@ -58,7 +58,16 @@ run-tests: $(TESTS)
 run-math-accuracy: $(MATH_ACCURACY)
 	$(MATH_ACCURACY)
 
-test: run-tests run-math-accuracy
+RAW_CHECK:=$(BUILD_DIR)/raw_check
+
+# the raw core operations: FP8 exhaustive against double, and rounded raw results = the ops
+run-raw-check: $(RAW_CHECK)
+	$(RAW_CHECK)
+
+$(RAW_CHECK): tests/raw_check.c $(MODEL_OBJ) $(MODEL_HDR)
+	$(CC) $(CFLAGS) tests/raw_check.c $(MODEL_OBJ) -lm -o $@
+
+test: run-tests run-raw-check run-math-accuracy
 
 FMAC_ACCURACY:=$(BUILD_DIR)/fmac_accuracy
 
@@ -156,4 +165,4 @@ $(BUILD_DIR)/%.o: %.cpp $(CXX_HDR)
 clean:
 	rm -rf $(BUILD_DIR) python/__pycache__ tests/__pycache__
 
-.PHONY: run run-tests run-math-accuracy test check fmac-accuracy rto-testfloat clean
+.PHONY: run run-tests run-raw-check run-math-accuracy test check fmac-accuracy rto-testfloat clean

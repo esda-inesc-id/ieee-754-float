@@ -323,20 +323,7 @@ static void FN(mac_clock)(mac_cfg *m, REGS *r, int valid_i, u128 op_a, u128 op_b
 // clears the registers.
 static u128 FN(mac_finish)(mac_cfg *m, REGS *r, int rnd) {
   while (!r->valid_o) FN(mac_clock)(m, r, 0, 0, 0);
-  const format *f = &m->f;
-  unsigned flags = r->flags_pipe[5];
-  u128 res;
-  if (flags & 1 || (flags & 6) == 6) {
-    res = nan_bits(f);
-  } else if (flags & 8) {
-    res = (u128)1 << (f->data_w - 1);
-  } else if (flags & 16) {
-    res = 0;
-  } else if (flags) {
-    res = inf_bits(f, (flags >> 2) & 1);
-  } else {
-    res = pack(f, rnd, r->res_sign, 0, r->res_sign, r->res_exp, r->res_man);
-  }
+  u128 res = pack_raw(&m->f, rnd, r->flags_pipe[5], r->res_sign, r->res_exp, r->res_man);
   memset(r, 0, sizeof *r);
   return res;
 }

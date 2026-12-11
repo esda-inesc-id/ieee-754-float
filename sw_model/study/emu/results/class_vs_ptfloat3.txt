@@ -1,0 +1,6 @@
+PT-Float<8,0x102>: 12720 results, 0 differ (Ptfloat3 vs emu::Num<emu::Ptf>)
+PT-Float<8,0x204>: 12720 results, 0 differ (Ptfloat3 vs emu::Num<emu::Ptf>)
+PT-Float<16,0x103>: 12720 results, 0 differ (Ptfloat3 vs emu::Num<emu::Ptf>)
+PT-Float<16,0x202>: 12720 results, 0 differ (Ptfloat3 vs emu::Num<emu::Ptf>)
+PT-Float<32,0x104>: 12720 results, 0 differ (Ptfloat3 vs emu::Num<emu::Ptf>)
+PT-Float<32,0x206>: 12720 results, 0 differ (Ptfloat3 vs emu::Num<emu::Ptf>)

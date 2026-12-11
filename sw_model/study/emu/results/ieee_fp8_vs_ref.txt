@@ -1,0 +1,10 @@
+ref dw=8 ew=4 kind=1: add 0 sub 0 mul 0 div 0 sqrt 0 mismatches
+RESULT ref dw=8 ew=4 1: 262400 ops, 0 mismatches
+ref dw=8 ew=5 kind=0: add 0 sub 0 mul 0 div 0 sqrt 0 mismatches
+RESULT ref dw=8 ew=5 0: 262400 ops, 0 mismatches
+ref dw=8 ew=4 kind=0: add 0 sub 0 mul 0 div 0 sqrt 0 mismatches
+RESULT ref dw=8 ew=4 0: 262400 ops, 0 mismatches
+oldref dw=8 ew=4 kind=1: add 0 sub 0 mul 0 div 59004 sqrt 0 mismatches
+RESULT oldref dw=8 ew=4 1: 262144 ops, 59004 mismatches
+oldref dw=8 ew=5 kind=0: add 61254 sub 61254 mul 0 div 54324 sqrt 0 mismatches
+RESULT oldref dw=8 ew=5 0: 262144 ops, 176832 mismatches

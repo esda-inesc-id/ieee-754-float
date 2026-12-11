@@ -240,12 +240,75 @@ static u128 pack(const format *f, int rnd, int inv, int nsub, int sign_i, exp_t 
          (man_rnd & (u128)mask(f->f_w));
 }
 
-static u128 add_unpacked(const format *f, unpacked a, unpacked b) {
+// Raw results: the cores' results before rounding, as ieee754_mac_result_raw gives them:
+// the sign, the exponent (exp_w + 2 bits, two's complement) and the significand of
+// man_w + 3 bits, the last one sticky (the two's complement of the magnitude when the sign
+// is 1, so that pack rounds it with inv = sign); the return value is the special flags
+// {+0, -0, -inf, +inf, NaN} (bits 4 to 0), 0 for a number. Flags 0 with a zero significand
+// is an exact cancellation (+0, or -0 rounding toward -infinity).
+enum { RAW_NAN = 1, RAW_PINF = 2, RAW_NINF = 4, RAW_NZERO = 8, RAW_PZERO = 16 };
+
+// The datapaths of add, mul, div and sqrt take precisions from RAW_MIN_W: narrower formats
+// (FP8) run on significands widened by zero bits, folded into the sticky bit at the end
+// (the same rounding information: the bits down to the round bit, and the sticky bit)
+enum { RAW_MIN_W = 5 };
+
+static int raw_widen(const format *f, format *wf) {
+  *wf = *f;
+  int k = f->man_w < RAW_MIN_W ? RAW_MIN_W - f->man_w : 0;
+  wf->data_w += k;
+  wf->man_w += k;
+  wf->f_w += k;
+  return k;
+}
+
+static unsigned raw_special(unsigned flags, int *sign, uint64_t *exp, u128 *man) {
+  *sign = 0;
+  *exp = 0;
+  *man = 0;
+  return flags;
+}
+
+// A datapath result of the widened format (k extra bits) in the raw convention: sign; inv: man
+// is the two's complement of the magnitude; a nonzero magnitude
+static unsigned raw_out(const format *f, int k, int sign, int inv, exp_t exp, u128 man, int *sign_o,
+                        uint64_t *exp_o, u128 *man_o) {
+  int w = f->man_w + k + EXTRA;
+  u128 m = inv ? (~man & mask(w)) + 1 : man;
+  if (m >> w) {  // the negation carried out: one exponent up
+    m = (u128)1 << (w - 1);
+    exp = (exp + 1) & f->exp_mask;
+  }
+  if (k) m = (m >> k) | (u128)((m & mask(k)) != 0);
+  *sign_o = sign;
+  *exp_o = exp;
+  *man_o = sign ? (0 - m) & mask(f->man_w + EXTRA) : m;
+  return 0;
+}
+
+// Rounds a raw result to the format in mode rnd, as the units' pack
+static u128 pack_raw(const format *f, int rnd, unsigned flags, int sign, exp_t exp, u128 man) {
+  if (flags & RAW_NAN || (flags & (RAW_PINF | RAW_NINF)) == (RAW_PINF | RAW_NINF)) return nan_bits(f);
+  if (flags & RAW_NZERO) return (u128)1 << (f->data_w - 1);
+  if (flags & RAW_PZERO) return 0;
+  if (flags) return inf_bits(f, (flags >> 2) & 1);
+  return pack(f, rnd, sign, 0, sign, exp, man);
+}
+
+static unsigned add_raw(const format *f, unpacked a, unpacked b, int *sign_o, uint64_t *exp_o, u128 *man_o) {
   if (a.snan || b.snan || (a.inf && b.inf && a.sign != b.sign)) exception_flags |= IEEE754_NV;
   if (a.nan || a.inf || b.nan || b.inf) {
-    if (a.nan || b.nan || (a.inf && b.inf && a.sign != b.sign)) return nan_bits(f);
-    return b.inf ? inf_bits(f, b.sign) : inf_bits(f, a.sign);
+    if (a.nan || b.nan || (a.inf && b.inf && a.sign != b.sign)) return raw_special(RAW_NAN, sign_o, exp_o, man_o);
+    int s = b.inf ? b.sign : a.sign;
+    return raw_special(s ? RAW_NINF : RAW_PINF, sign_o, exp_o, man_o);
   }
+
+  const format *nf = f;  // the format; f: its datapath, widened by k bits
+  format wf;
+  int k = raw_widen(f, &wf);
+  f = &wf;
+  a.man <<= k;
+  b.man <<= k;
 
   unpacked big = a.exp >= b.exp ? a : b;
   unpacked small = a.exp >= b.exp ? b : a;
@@ -272,72 +335,107 @@ static u128 add_unpacked(const format *f, unpacked a, unpacked b) {
   exp_t exp_norm;
   u128 man_norm;
   normalize(f, big.exp, temp << (f->man_w - EXTRA - 1), res_inv, &exp_norm, &man_norm);
-  return pack(f, rounding_mode, res_inv, !subtract, res_sign, exp_norm, man_norm);
+  if (!man_norm && !res_inv) {
+    // zero: two zeros of one sign, or an exact cancellation (rounded by pack)
+    if (subtract) return raw_special(0, sign_o, exp_o, man_o);
+    return raw_special(res_sign ? RAW_NZERO : RAW_PZERO, sign_o, exp_o, man_o);
+  }
+  return raw_out(nf, k, res_sign, res_inv, exp_norm, man_norm, sign_o, exp_o, man_o);
+}
+
+static unsigned mul_raw(const format *f, unpacked ua, unpacked ub, int *sign_o, uint64_t *exp_o, u128 *man_o) {
+  int sign = ua.sign ^ ub.sign;
+  if (ua.snan || ub.snan || (ua.inf && ub.zero) || (ua.zero && ub.inf)) exception_flags |= IEEE754_NV;
+  if (ua.nan || ua.inf || ub.nan || ub.inf) {
+    if (ua.nan || ub.nan || ua.zero || ub.zero) return raw_special(RAW_NAN, sign_o, exp_o, man_o);
+    return raw_special(sign ? RAW_NINF : RAW_PINF, sign_o, exp_o, man_o);
+  }
+
+  const format *nf = f;  // the format; f: its datapath, widened by k bits
+  format wf;
+  int k = raw_widen(f, &wf);
+  f = &wf;
+  exp_t exponent = (ua.exp + ub.exp - (exp_t)f->bias) & f->exp_mask;
+  exp_t exp_norm;
+  u128 man_norm;
+  normalize(f, exponent, (u128)(ua.man << k) * (ub.man << k), 0, &exp_norm, &man_norm);
+  if (!man_norm) return raw_special(sign ? RAW_NZERO : RAW_PZERO, sign_o, exp_o, man_o);
+  return raw_out(nf, k, sign, 0, exp_norm, man_norm, sign_o, exp_o, man_o);
+}
+
+static unsigned div_raw(const format *f, unpacked ua, unpacked ub, int *sign_o, uint64_t *exp_o, u128 *man_o) {
+  int sign = ua.sign ^ ub.sign;
+  if (ua.snan || ub.snan || (ua.inf && ub.inf) || (ua.zero && ub.zero)) exception_flags |= IEEE754_NV;
+  else if (ub.zero && !ua.nan && !ua.inf) exception_flags |= IEEE754_DZ;
+  if (ua.nan || ua.inf || ub.nan || ub.inf || ub.zero) {
+    if (ua.nan || ub.nan || (ua.inf && ub.inf) || (ua.zero && ub.zero)) return raw_special(RAW_NAN, sign_o, exp_o, man_o);
+    if (ub.inf) return raw_special(sign ? RAW_NZERO : RAW_PZERO, sign_o, exp_o, man_o);
+    return raw_special(sign ? RAW_NINF : RAW_PINF, sign_o, exp_o, man_o);
+  }
+
+  const format *nf = f;  // the format; f: its datapath, widened by k bits
+  format wf;
+  int k = raw_widen(f, &wf);
+  f = &wf;
+  ua.man <<= k;
+  ub.man <<= k;
+  uint32_t a_lz = count_leading(ua.man, f->man_w, 0);
+  uint32_t b_lz = count_leading(ub.man, f->man_w, 0);
+  u128 a_norm = shift_left(ua.man, a_lz) & mask(f->man_w);
+  u128 b_norm = shift_left(ub.man, b_lz) & mask(f->man_w);
+
+  u128 dividend = a_norm << (f->man_w + EXTRA);
+  u128 quotient = dividend / b_norm;
+  int remainder = dividend % b_norm != 0;
+
+  exp_t exponent = (ua.exp - ub.exp + (exp_t)f->bias - a_lz + b_lz) & f->exp_mask;
+  u128 top = (quotient >> 1) & mask(f->man_w + EXTRA);
+  u128 low = (quotient & 1) | (u128)remainder;
+  u128 man = ((top << 1) | low) << (f->man_w - EXTRA - 2);
+
+  exp_t exp_norm;
+  u128 man_norm;
+  normalize(f, exponent, man, 0, &exp_norm, &man_norm);
+  if (!man_norm) return raw_special(sign ? RAW_NZERO : RAW_PZERO, sign_o, exp_o, man_o);
+  return raw_out(nf, k, sign, 0, exp_norm, man_norm, sign_o, exp_o, man_o);
 }
 
 uint64_t ieee754_add(uint64_t a, uint64_t b, int data_w, int exp_w) {
   format f = make_format(data_w, exp_w);
-  return add_unpacked(&f, unpack(&f, a), unpack(&f, b));
+  int s;
+  uint64_t e;
+  u128 m;
+  unsigned flags = add_raw(&f, unpack(&f, a), unpack(&f, b), &s, &e, &m);
+  return (uint64_t)pack_raw(&f, rounding_mode, flags, s, e, m);
 }
 
 uint64_t ieee754_sub(uint64_t a, uint64_t b, int data_w, int exp_w) {
   format f = make_format(data_w, exp_w);
   unpacked ub = unpack(&f, b);
   ub.sign ^= 1;
-  return add_unpacked(&f, unpack(&f, a), ub);
+  int s;
+  uint64_t e;
+  u128 m;
+  unsigned flags = add_raw(&f, unpack(&f, a), ub, &s, &e, &m);
+  return (uint64_t)pack_raw(&f, rounding_mode, flags, s, e, m);
 }
 
 uint64_t ieee754_mul(uint64_t a, uint64_t b, int data_w, int exp_w) {
   format f = make_format(data_w, exp_w);
-  unpacked ua = unpack(&f, a);
-  unpacked ub = unpack(&f, b);
-  int sign = ua.sign ^ ub.sign;
-
-  if (ua.snan || ub.snan || (ua.inf && ub.zero) || (ua.zero && ub.inf)) exception_flags |= IEEE754_NV;
-  if (ua.nan || ua.inf || ub.nan || ub.inf) {
-    if (ua.nan || ub.nan || ua.zero || ub.zero) return nan_bits(&f);
-    return inf_bits(&f, sign);
-  }
-
-  exp_t exponent = (ua.exp + ub.exp - (exp_t)f.bias) & f.exp_mask;
-  exp_t exp_norm;
-  u128 man_norm;
-  normalize(&f, exponent, (u128)ua.man * ub.man, 0, &exp_norm, &man_norm);
-  return pack(&f, rounding_mode, 0, 1, sign, exp_norm, man_norm);
+  int s;
+  uint64_t e;
+  u128 m;
+  unsigned flags = mul_raw(&f, unpack(&f, a), unpack(&f, b), &s, &e, &m);
+  return (uint64_t)pack_raw(&f, rounding_mode, flags, s, e, m);
 }
 
 uint64_t ieee754_div(uint64_t a, uint64_t b, int data_w, int exp_w) {
   format f = make_format(data_w, exp_w);
-  unpacked ua = unpack(&f, a);
-  unpacked ub = unpack(&f, b);
-  int sign = ua.sign ^ ub.sign;
-
-  if (ua.snan || ub.snan || (ua.inf && ub.inf) || (ua.zero && ub.zero)) exception_flags |= IEEE754_NV;
-  else if (ub.zero && !ua.nan && !ua.inf) exception_flags |= IEEE754_DZ;
-  if (ua.nan || ua.inf || ub.nan || ub.inf || ub.zero) {
-    if (ua.nan || ub.nan || (ua.inf && ub.inf) || (ua.zero && ub.zero)) return nan_bits(&f);
-    if (ub.inf) return (u128)sign << (f.data_w - 1);
-    return inf_bits(&f, sign);
-  }
-
-  uint32_t a_lz = count_leading(ua.man, f.man_w, 0);
-  uint32_t b_lz = count_leading(ub.man, f.man_w, 0);
-  u128 a_norm = shift_left(ua.man, a_lz) & mask(f.man_w);
-  u128 b_norm = shift_left(ub.man, b_lz) & mask(f.man_w);
-
-  u128 dividend = a_norm << (f.man_w + EXTRA);
-  u128 quotient = dividend / b_norm;
-  int remainder = dividend % b_norm != 0;
-
-  exp_t exponent = (ua.exp - ub.exp + (exp_t)f.bias - a_lz + b_lz) & f.exp_mask;
-  u128 top = (quotient >> 1) & mask(f.man_w + EXTRA);
-  u128 low = (quotient & 1) | (u128)remainder;
-  u128 man = ((top << 1) | low) << (f.man_w - EXTRA - 2);
-
-  exp_t exp_norm;
-  u128 man_norm;
-  normalize(&f, exponent, man, 0, &exp_norm, &man_norm);
-  return pack(&f, rounding_mode, 0, 1, sign, exp_norm, man_norm);
+  int s;
+  uint64_t e;
+  u128 m;
+  unsigned flags = div_raw(&f, unpack(&f, a), unpack(&f, b), &s, &e, &m);
+  return (uint64_t)pack_raw(&f, rounding_mode, flags, s, e, m);
 }
 
 uint64_t ieee754_from_int(uint64_t a, int is_unsigned, int int_w, int data_w, int exp_w) {
@@ -420,27 +518,38 @@ static u128 isqrt_u128(u128 v, int *rem_nz) {
   return r;
 }
 
+static unsigned sqrt_raw(const format *f, unpacked u, int *sign_o, uint64_t *exp_o, u128 *man_o) {
+  if (u.snan || (u.sign && !u.zero && !u.nan)) exception_flags |= IEEE754_NV;
+  if (u.nan || (u.sign && !u.zero)) return raw_special(RAW_NAN, sign_o, exp_o, man_o);
+  if (u.inf) return raw_special(RAW_PINF, sign_o, exp_o, man_o);
+  if (u.zero) return raw_special(u.sign ? RAW_NZERO : RAW_PZERO, sign_o, exp_o, man_o);
+  const format *nf = f;  // the format; f: its datapath, widened by k bits
+  format wf;
+  int k = raw_widen(f, &wf);
+  f = &wf;
+  // normalized significand m in [1,2), units 2^-(man_w-1), and unbiased exponent e
+  uint32_t lz = count_leading(u.man << k, f->man_w, 0);
+  u128 man = (u.man << k) << lz;
+  int64_t e = (int64_t)u.exp - (int64_t)lz - f->bias;
+  int odd = (int)(e & 1);  // m' = m 2^odd in [1,4), root sqrt(m') 2^((e - odd)/2)
+  // root to T = man_w + 2 fraction bits: isqrt(m' 2^(2T)), m' 2^(2T) = man << (2T - man_w + 1 + odd)
+  int t = f->man_w + 2;
+  int rem_nz;
+  u128 r = isqrt_u128(man << (2 * t - f->man_w + 1 + odd), &rem_nz);
+  // r in [2^T, 2^(T+1)): the significand, guard and round, and the sticky bit
+  u128 man_i = (r & ~(u128)1) | (u128)((r & 1) | (u128)rem_nz);
+  exp_t exp_i = (exp_t)((e - odd) / 2 + f->bias) & f->exp_mask;
+  return raw_out(nf, k, 0, 0, exp_i, man_i, sign_o, exp_o, man_o);
+}
+
 uint64_t ieee754_sqrt(uint64_t a, int data_w, int exp_w) {
   if (!ieee754_format_ok(data_w, exp_w)) return 0;
   format f = make_format(data_w, exp_w);
-  unpacked u = unpack(&f, a);
-  if (u.snan || (u.sign && !u.zero && !u.nan)) exception_flags |= IEEE754_NV;
-  if (u.nan || (u.sign && !u.zero)) return nan_bits(&f);
-  if (u.inf) return inf_bits(&f, 0);
-  if (u.zero) return (u128)u.sign << (data_w - 1);
-  // normalized significand m in [1,2), units 2^-(man_w-1), and unbiased exponent e
-  uint32_t lz = count_leading(u.man, f.man_w, 0);
-  u128 man = u.man << lz;
-  int e = (int)((int64_t)u.exp - (int64_t)lz - f.bias);
-  int odd = e & 1;  // m' = m 2^odd in [1,4), root sqrt(m') 2^((e - odd)/2)
-  // root to T = man_w + 2 fraction bits: isqrt(m' 2^(2T)), m' 2^(2T) = man << (2T - man_w + 1 + odd)
-  int t = f.man_w + 2;
-  int rem_nz;
-  u128 r = isqrt_u128(man << (2 * t - f.man_w + 1 + odd), &rem_nz);
-  // r in [2^T, 2^(T+1)): the significand, guard and round, and the sticky bit
-  u128 man_i = (r & ~(u128)1) | (u128)((r & 1) | (u128)rem_nz);
-  exp_t exp_i = (exp_t)((e - odd) / 2 + f.bias);
-  return pack(&f, rounding_mode, 0, 1, 0, exp_i, man_i);
+  int s;
+  uint64_t e;
+  u128 m;
+  unsigned flags = sqrt_raw(&f, unpack(&f, a), &s, &e, &m);
+  return (uint64_t)pack_raw(&f, rounding_mode, flags, s, e, m);
 }
 
 int ieee754_format_ok(int data_w, int exp_w) {
@@ -638,13 +747,12 @@ static void mac_set_af(mac_cfg *c) {
   c->exp_zero = (0 - ((1ull << c->f.exp_w) + 2 * (exp_t)c->f.man_w)) & c->af.exp_mask;
 }
 
-ieee754_mac *ieee754_mac_new(int data_w, int exp_w, int lguard_w, int rguard_w) {
-  if (!mac_format_ok(data_w, exp_w) || lguard_w < 0 || rguard_w < 0) return NULL;
+static int mac_init(ieee754_mac *m, int data_w, int exp_w, int lguard_w, int rguard_w) {
+  if (!mac_format_ok(data_w, exp_w) || lguard_w < 0 || rguard_w < 0) return 0;
   int acc_w = lguard_w + 1 + 2 * (data_w - exp_w) + rguard_w;
-  if (acc_w + EXTRA + 1 > 256) return NULL;
+  if (acc_w + EXTRA + 1 > 256) return 0;
 
-  ieee754_mac *m = calloc(1, sizeof *m);
-  if (!m) return NULL;
+  memset(m, 0, sizeof *m);
   m->c.f = make_format(data_w, exp_w);
   m->c.lguard_w = lguard_w;
   m->c.rguard_w = rguard_w;
@@ -657,6 +765,15 @@ ieee754_mac *ieee754_mac_new(int data_w, int exp_w, int lguard_w, int rguard_w) 
   m->c.f.subnormals = subnormal_mode;
   mac_set_af(&m->c);
   m->wide = m->c.word_w > 128;
+  return 1;
+}
+
+ieee754_mac *ieee754_mac_new(int data_w, int exp_w, int lguard_w, int rguard_w) {
+  ieee754_mac *m = malloc(sizeof *m);
+  if (m && !mac_init(m, data_w, exp_w, lguard_w, rguard_w)) {
+    free(m);
+    return NULL;
+  }
   return m;
 }
 
@@ -726,24 +843,91 @@ double ieee754_to_double_w(ieee754_u128 bits, int data_w, int exp_w) {
 }
 
 // ffma computes a*b + c correctly rounded, as the two-product stream a*b, c*1.0 of fmac
-// does with its default guards
-ieee754_u128 ieee754_fma_w(ieee754_u128 a, ieee754_u128 b, ieee754_u128 c, int data_w, int exp_w) {
-  ieee754_mac *m = ieee754_mac_new(data_w, exp_w, 0, 0);
-  if (!m) return 0;
+// does with its default guards: the raw result of that stream
+static unsigned fma_raw(ieee754_u128 a, ieee754_u128 b, ieee754_u128 c, int data_w, int exp_w, int *sign,
+                        uint64_t *exp, ieee754_u128 *man) {
+  ieee754_mac m;
+  if (!mac_init(&m, data_w, exp_w, 0, 0)) return raw_special(RAW_NAN, sign, exp, man);
   // invalid: a signaling NaN, infinity times zero (even with a quiet NaN addend), or
   // infinities of opposite signs added
-  unpacked ua = unpack(&m->c.f, a), ub = unpack(&m->c.f, b), uc = unpack(&m->c.f, c);
+  unpacked ua = unpack(&m.c.f, a), ub = unpack(&m.c.f, b), uc = unpack(&m.c.f, c);
   int inf_zero = (ua.inf && ub.zero) || (ua.zero && ub.inf);
   int p_inf = (ua.inf || ub.inf) && !ua.nan && !ub.nan && !inf_zero;
   if (ua.snan || ub.snan || uc.snan || inf_zero || (p_inf && uc.inf && (ua.sign ^ ub.sign) != uc.sign))
     exception_flags |= IEEE754_NV;
-  ieee754_mac_push_w(m, a, b);
-  ieee754_mac_push_w(m, c, ieee754_from_double_w(1.0, data_w, exp_w));
-  ieee754_u128 r = ieee754_mac_result_w(m);
-  ieee754_mac_free(m);
-  return r;
+  ieee754_mac_push_w(&m, a, b);
+  ieee754_mac_push_w(&m, c, (ieee754_u128)m.c.f.bias << m.c.f.f_w);  // c * 1.0
+  return ieee754_mac_result_raw(&m, sign, exp, man);
+}
+
+ieee754_u128 ieee754_fma_w(ieee754_u128 a, ieee754_u128 b, ieee754_u128 c, int data_w, int exp_w) {
+  if (!mac_format_ok(data_w, exp_w)) return 0;
+  int s;
+  uint64_t e;
+  u128 m;
+  unsigned flags = fma_raw(a, b, c, data_w, exp_w, &s, &e, &m);
+  format f = make_format(data_w, exp_w);
+  return pack_raw(&f, rounding_mode, flags, s, e, m);
 }
 
 uint64_t ieee754_fma(uint64_t a, uint64_t b, uint64_t c, int data_w, int exp_w) {
   return (uint64_t)ieee754_fma_w(a, b, c, data_w, exp_w);
+}
+
+// The raw core operations (ieee754_model.h)
+
+int ieee754_raw_format_ok(int data_w, int exp_w) {
+  int man_w = data_w - exp_w;
+  return data_w <= 128 && exp_w >= 2 && exp_w <= 60 && man_w >= 2 && man_w <= 60;
+}
+
+#define RAW_FORMAT()                                                                          \
+  if (!ieee754_raw_format_ok(data_w, exp_w)) return raw_special(RAW_NAN, sign, exp, man); \
+  format f = make_format(data_w, exp_w)
+
+unsigned ieee754_add_raw(ieee754_u128 a, ieee754_u128 b, int data_w, int exp_w, int *sign, uint64_t *exp,
+                         ieee754_u128 *man) {
+  RAW_FORMAT();
+  return add_raw(&f, unpack(&f, a), unpack(&f, b), sign, exp, man);
+}
+
+unsigned ieee754_sub_raw(ieee754_u128 a, ieee754_u128 b, int data_w, int exp_w, int *sign, uint64_t *exp,
+                         ieee754_u128 *man) {
+  RAW_FORMAT();
+  unpacked ub = unpack(&f, b);
+  ub.sign ^= 1;
+  return add_raw(&f, unpack(&f, a), ub, sign, exp, man);
+}
+
+unsigned ieee754_mul_raw(ieee754_u128 a, ieee754_u128 b, int data_w, int exp_w, int *sign, uint64_t *exp,
+                         ieee754_u128 *man) {
+  RAW_FORMAT();
+  return mul_raw(&f, unpack(&f, a), unpack(&f, b), sign, exp, man);
+}
+
+unsigned ieee754_div_raw(ieee754_u128 a, ieee754_u128 b, int data_w, int exp_w, int *sign, uint64_t *exp,
+                         ieee754_u128 *man) {
+  RAW_FORMAT();
+  return div_raw(&f, unpack(&f, a), unpack(&f, b), sign, exp, man);
+}
+
+unsigned ieee754_sqrt_raw(ieee754_u128 a, int data_w, int exp_w, int *sign, uint64_t *exp, ieee754_u128 *man) {
+  RAW_FORMAT();
+  return sqrt_raw(&f, unpack(&f, a), sign, exp, man);
+}
+
+unsigned ieee754_fma_raw(ieee754_u128 a, ieee754_u128 b, ieee754_u128 c, int data_w, int exp_w, int *sign,
+                         uint64_t *exp, ieee754_u128 *man) {
+  if (!ieee754_raw_format_ok(data_w, exp_w)) return raw_special(RAW_NAN, sign, exp, man);
+  return fma_raw(a, b, c, data_w, exp_w, sign, exp, man);
+}
+
+ieee754_u128 ieee754_pack_raw(unsigned flags, int sign, uint64_t exp, ieee754_u128 man, int data_w, int exp_w) {
+  format f = make_format(data_w, exp_w);
+  return pack_raw(&f, rounding_mode, flags, sign, exp, man);
+}
+
+unsigned ieee754_mac_peek_raw(const ieee754_mac *mac, int *sign, uint64_t *exp, ieee754_u128 *man) {
+  ieee754_mac m = *mac;
+  return ieee754_mac_result_raw(&m, sign, exp, man);
 }

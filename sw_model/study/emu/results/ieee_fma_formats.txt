@@ -1,0 +1,11 @@
+ffma 4-bit e2m1 exhaustive: 20480 cases, 0 mismatches
+ffma 4-bit e2m1 finite exhaustive: 20480 cases, 0 mismatches
+ffma 6-bit e3m2 exhaustive: 1310720 cases, 0 mismatches
+ffma 6-bit e3m2 finite exhaustive: 1310720 cases, 0 mismatches
+ffma 8-bit e4m3 exhaustive: 83886080 cases, 0 mismatches
+ffma 8-bit e4m3 fn exhaustive: 83886080 cases, 0 mismatches
+ffma 8-bit e5m2 exhaustive: 83886080 cases, 0 mismatches
+ffma 16-bit e8m7 random: 5000000 cases, 0 mismatches
+ffma 32-bit e8m23 random: 5000000 cases, 0 mismatches
+ffma 64-bit e11m52 random: 5000000 cases, 0 mismatches
+ffma 128-bit e15m112 random: 5000000 cases, 0 mismatches

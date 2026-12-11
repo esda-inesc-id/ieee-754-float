@@ -1,0 +1,2 @@
+class_hazard Ptfloat3: t=15 s=15 (s should be 1)
+class_hazard emu: t=15 s=1 (s should be 1)
