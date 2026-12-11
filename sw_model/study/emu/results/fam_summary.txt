@@ -1,0 +1,24 @@
+posit ex dw=16           17179934720 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+posit ex dw=8                 262400 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+posit fma dw=16              1000000 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+posit fma dw=32              1000000 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+posit fma dw=8               1000000 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+posit rnd dw=32             41250000 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 203  fma vs lib 0
+ptf m=0x102 ex dw=8           262400 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+ptf m=0x102 fma dw=8         1000000 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+ptf m=0x103 ex dw=16     17179934720 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+ptf m=0x103 fma dw=16        1000000 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+ptf m=0x104 fma dw=32        1000000 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+ptf m=0x104 rnd dw=32       41250000 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 403732  fma vs lib 0
+ptf m=0x202 ex dw=16     17179934720 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+ptf m=0x202 fma dw=16        1000000 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+ptf m=0x204 ex dw=8           262400 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+ptf m=0x204 fma dw=8         1000000 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+ptf m=0x206 fma dw=32        1000000 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+ptf m=0x206 rnd dw=32       41250000 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 359  fma vs lib 0
+takum ex dw=16           17179934720 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+takum ex dw=8                 262400 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+takum fma dw=16              1000000 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+takum fma dw=32              1000000 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+takum fma dw=8               1000000 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 0  fma vs lib 0
+takum rnd dw=32             41250000 ops  0 mismatches vs lib  sqrt/fma vs exact 0  sqrt vs double 215  fma vs lib 0

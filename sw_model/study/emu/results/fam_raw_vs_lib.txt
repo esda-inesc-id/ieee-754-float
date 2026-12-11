@@ -1,0 +1,179 @@
+RESULT ex dw=16 m=0x103 0: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x103 12288: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x103 16384: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x103 20480: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x103 24576: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x103 28672: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x103 32768: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x103 36864: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x103 40960: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x103 4096: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x103 45056: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x103 49152: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x103 53248: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x103 57344: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x103 61440: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x103 8192: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x202 0: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x202 12288: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x202 16384: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x202 20480: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x202 24576: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x202 28672: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x202 32768: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x202 36864: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x202 40960: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x202 4096: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x202 45056: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x202 49152: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x202 53248: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x202 57344: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x202 61440: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 m=0x202 8192: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=16 p=0 0: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 10240: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 12288: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 14336: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 16384: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 18432: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 20480: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 2048: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 22528: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 24576: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 26624: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 28672: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 30720: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 32768: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 34816: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 36864: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 38912: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 40960: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 4096: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 43008: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 45056: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 47104: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 49152: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 51200: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 53248: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 55296: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 57344: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 59392: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 61440: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 6144: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 63488: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=0 8192: 536872960 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=2 0: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=2 12288: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=2 16384: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=2 20480: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=2 24576: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=2 28672: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=2 32768: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=2 36864: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=2 40960: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=2 4096: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=2 45056: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=2 49152: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=2 53248: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=2 57344: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=2 61440: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=16 p=2 8192: 1073745920 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=8 m=0x102 0: 262400 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=8 m=0x204 0: 262400 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT ex dw=8 p=0 0: 262400 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT ex dw=8 p=2 0: 262400 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT fma dw=16 m=0x103 1000000: 1000000 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT fma dw=16 m=0x202 1000000: 1000000 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT fma dw=16 p=0 1000000: 1000000 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT fma dw=16 p=2 1000000: 1000000 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT fma dw=32 m=0x104 1000000: 1000000 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT fma dw=32 m=0x206 1000000: 1000000 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT fma dw=32 p=0 1000000: 1000000 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT fma dw=32 p=2 1000000: 1000000 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT fma dw=8 m=0x102 1000000: 1000000 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT fma dw=8 m=0x204 1000000: 1000000 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 0, fma vs exact 0)
+RESULT fma dw=8 p=0 1000000: 1000000 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT fma dw=8 p=2 1000000: 1000000 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 0, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 m=0x104 2500000: 10312500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 100425, fma vs exact 0)
+RESULT rnd dw=32 m=0x104 2500000: 10312500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 100716, fma vs exact 0)
+RESULT rnd dw=32 m=0x104 2500000: 10312500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 101011, fma vs exact 0)
+RESULT rnd dw=32 m=0x104 2500000: 10312500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 101580, fma vs exact 0)
+RESULT rnd dw=32 m=0x206 2500000: 10312500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 82, fma vs exact 0)
+RESULT rnd dw=32 m=0x206 2500000: 10312500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 89, fma vs exact 0)
+RESULT rnd dw=32 m=0x206 2500000: 10312500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 93, fma vs exact 0)
+RESULT rnd dw=32 m=0x206 2500000: 10312500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs class double 95, fma vs exact 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 10, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 11, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 11, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 12, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 12, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 13, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 13, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 14, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 14, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 16, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 16, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 20, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 4, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 4, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 6, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 7, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 7, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 7, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 9, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=0 500000: 2062500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 9, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=2 2500000: 10312500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 41, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=2 2500000: 10312500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 51, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=2 2500000: 10312500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 52, fma vs exact 0, fma vs lib 0)
+RESULT rnd dw=32 p=2 2500000: 10312500 ops, 0 mismatches (sqrt vs exact 0, sqrt vs double 59, fma vs exact 0, fma vs lib 0)
+MISMATCH sqrt-class dw=32 m=0x104 a=0x1 b=0 new=0x4000001/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x11ec8702 b=0 new=0x15ec78c4/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x26 b=0 new=0x4000026/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x2dd741 b=0 new=0x42dd68f/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x2e b=0 new=0x400002e/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x38 b=0 new=0x4000038/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x48ebbec b=0 new=0x88ebbdb/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x51 b=0 new=0x4000051/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x5f b=0 new=0x400005e/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x60 b=0 new=0x400005f/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x636a30f b=0 new=0xa369ebd/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x6dabd853 b=0 new=0x69abd786/0 ref=0x7fffffff/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x7551c1fa b=0 new=0x7151b7cb/0 ref=0x7fffffff/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x7979a5fe b=0 new=0x7579a29f/0 ref=0x7fffffff/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x7a5783a3 b=0 new=0x7657838a/0 ref=0x7fffffff/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x7bad8357 b=0 new=0x77ad8342/0 ref=0x7fffffff/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x7dfa35c9 b=0 new=0x79fa34ce/0 ref=0x7fffffff/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x7fffff3a b=0 new=0x7bffff39/0 ref=0x7fffffff/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x7fffff4f b=0 new=0x7bffff4e/0 ref=0x7fffffff/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x7fffff60 b=0 new=0x7bffff5f/0 ref=0x7fffffff/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x7fffff6d b=0 new=0x7bffff6c/0 ref=0x7fffffff/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x7fffff77 b=0 new=0x7bffff76/0 ref=0x7fffffff/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x7fffff82 b=0 new=0x7bffff82/0 ref=0x7fffffff/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x7fffff9d b=0 new=0x7bffff9d/0 ref=0x7fffffff/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x7fffffff b=0 new=0x7bffffff/0 ref=0x7fffffff/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0x9d b=0 new=0x400009c/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0xdbb0ca2 b=0 new=0x11bb0c56/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0xdc6f262 b=0 new=0x11c6f232/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0xef7739b b=0 new=0x12f7612a/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0xf3 b=0 new=0x40000ef/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0xffffffffef23f7c6 b=0 new=0xffffffff80000000/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0xfffffffff12d0c16 b=0 new=0xffffffff80000000/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0xfffffffff1e70118 b=0 new=0xffffffff80000000/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0xfffffffff531f874 b=0 new=0xffffffff80000000/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0xfffffffff602b3c2 b=0 new=0xffffffff80000000/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0xfffffffff67f1262 b=0 new=0xffffffff80000000/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0xfffffffffa1e90a5 b=0 new=0xffffffff80000000/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0xfffffffffc4f158e b=0 new=0xffffffff80000000/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0xfffffffffe537530 b=0 new=0xffffffff80000000/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x104 a=0xfffffffffe84fa3b b=0 new=0xffffffff80000000/0 ref=0/0
+MISMATCH sqrt-class dw=32 m=0x206 a=0x3ffffff7 b=0 new=0x3ffffffb/0 ref=0x3ffffffc/0
+MISMATCH sqrt-class dw=32 m=0x206 a=0x3ffffffb b=0 new=0x3ffffffd/0 ref=0x3ffffffe/0
+MISMATCH sqrt-class dw=32 m=0x206 a=0x3fffffff b=0 new=0x3fffffff/0 ref=0x40000000/0
+MISMATCH sqrt-class dw=32 m=0x206 a=0x40000003 b=0 new=0x40000001/0 ref=0x40000002/0
+MISMATCH sqrt-class dw=32 m=0x206 a=0x40000007 b=0 new=0x40000003/0 ref=0x40000004/0
+MISMATCH sqrt-double dw=32 p=0 a=0x3ffffffb b=0 new=0x3ffffffd ref=0x3ffffffe
+MISMATCH sqrt-double dw=32 p=0 a=0x3fffffff b=0 new=0x3fffffff ref=0x40000000
+MISMATCH sqrt-double dw=32 p=0 a=0x40000003 b=0 new=0x40000001 ref=0x40000002
+MISMATCH sqrt-double dw=32 p=2 a=0x3ffffffb b=0 new=0x3ffffffd ref=0x3ffffffe
+MISMATCH sqrt-double dw=32 p=2 a=0x3fffffff b=0 new=0x3fffffff ref=0x40000000
+MISMATCH sqrt-double dw=32 p=2 a=0x40000003 b=0 new=0x40000001 ref=0x40000002
