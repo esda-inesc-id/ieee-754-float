@@ -339,7 +339,10 @@ static unsigned add_raw(const format *f, unpacked a, unpacked b, int *sign_o, ui
   return raw_out(nf, k, res_sign, res_inv, exp_norm, man_norm, sign_o, exp_o, man_o);
 }
 
-static unsigned mul_raw(const format *f, unpacked ua, unpacked ub, int *sign_o, uint64_t *exp_o, u128 *man_o) {
+// noipa: gcc 13.3 at -O2 compiles the zero-product return of mul_raw's .isra clone with
+// MMX moves (movq %mm0, movq2dq) and no emms, leaving the x87 tag word full, so the
+// caller's later long double arithmetic gives NaN (Float CI, ubuntu-24.04).
+__attribute__((noipa)) static unsigned mul_raw(const format *f, unpacked ua, unpacked ub, int *sign_o, uint64_t *exp_o, u128 *man_o) {
   int sign = ua.sign ^ ub.sign;
   if (ua.snan || ub.snan || (ua.inf && ub.zero) || (ua.zero && ub.inf)) exception_flags |= IEEE754_NV;
   if (ua.nan || ua.inf || ub.nan || ub.inf) {
