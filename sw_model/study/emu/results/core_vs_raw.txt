@@ -1,0 +1,109 @@
+posit8 [0, 256) and sqrt, fma, mac: 17890516 results, 0 mismatches
+posit8.0 [0, 256) and sqrt, fma, mac: 17890516 results, 0 mismatches
+posit16 [0, 4096) and sqrt, fma, mac: 1075866085 results, 0 mismatches
+posit16 [4096, 8192): 1073741824 results, 0 mismatches
+posit16 [8192, 12288): 1073741824 results, 0 mismatches
+posit16 [12288, 16384): 1073741824 results, 0 mismatches
+posit16 [16384, 20480): 1073741824 results, 0 mismatches
+posit16 [20480, 24576): 1073741824 results, 0 mismatches
+posit16 [24576, 28672): 1073741824 results, 0 mismatches
+posit16 [28672, 32768): 1073741824 results, 0 mismatches
+posit16 [32768, 36864): 1073741824 results, 0 mismatches
+posit16 [36864, 40960): 1073741824 results, 0 mismatches
+posit16 [40960, 45056): 1073741824 results, 0 mismatches
+posit16 [45056, 49152): 1073741824 results, 0 mismatches
+posit16 [49152, 53248): 1073741824 results, 0 mismatches
+posit16 [53248, 57344): 1073741824 results, 0 mismatches
+posit16 [57344, 61440): 1073741824 results, 0 mismatches
+posit16 [61440, 65536): 1073741824 results, 0 mismatches
+posit16.1 [0, 4096) and sqrt, fma, mac: 1075866085 results, 0 mismatches
+posit16.1 [4096, 8192): 1073741824 results, 0 mismatches
+posit16.1 [8192, 12288): 1073741824 results, 0 mismatches
+posit16.1 [12288, 16384): 1073741824 results, 0 mismatches
+posit16.1 [16384, 20480): 1073741824 results, 0 mismatches
+posit16.1 [20480, 24576): 1073741824 results, 0 mismatches
+posit16.1 [24576, 28672): 1073741824 results, 0 mismatches
+posit16.1 [28672, 32768): 1073741824 results, 0 mismatches
+posit16.1 [32768, 36864): 1073741824 results, 0 mismatches
+posit16.1 [36864, 40960): 1073741824 results, 0 mismatches
+posit16.1 [40960, 45056): 1073741824 results, 0 mismatches
+posit16.1 [45056, 49152): 1073741824 results, 0 mismatches
+posit16.1 [49152, 53248): 1073741824 results, 0 mismatches
+posit16.1 [53248, 57344): 1073741824 results, 0 mismatches
+posit16.1 [57344, 61440): 1073741824 results, 0 mismatches
+posit16.1 [61440, 65536): 1073741824 results, 0 mismatches
+posit32: 44564882 results, 0 mismatches
+posit64: 6312825 results, 0 mismatches
+ptf8.2f [0, 256) and sqrt, fma, mac: 17890516 results, 0 mismatches
+ptf8.a8 [0, 256) and sqrt, fma, mac: 17890516 results, 0 mismatches
+ptf8.t3 [0, 256) and sqrt, fma, mac: 17890516 results, 0 mismatches
+ptf16.3f [0, 4096) and sqrt, fma, mac: 1075866085 results, 0 mismatches
+ptf16.3f [4096, 8192): 1073741824 results, 0 mismatches
+ptf16.3f [8192, 12288): 1073741824 results, 0 mismatches
+ptf16.3f [12288, 16384): 1073741824 results, 0 mismatches
+ptf16.3f [16384, 20480): 1073741824 results, 0 mismatches
+ptf16.3f [20480, 24576): 1073741824 results, 0 mismatches
+ptf16.3f [24576, 28672): 1073741824 results, 0 mismatches
+ptf16.3f [28672, 32768): 1073741824 results, 0 mismatches
+ptf16.3f [32768, 36864): 1073741824 results, 0 mismatches
+ptf16.3f [36864, 40960): 1073741824 results, 0 mismatches
+ptf16.3f [40960, 45056): 1073741824 results, 0 mismatches
+ptf16.3f [45056, 49152): 1073741824 results, 0 mismatches
+ptf16.3f [49152, 53248): 1073741824 results, 0 mismatches
+ptf16.3f [53248, 57344): 1073741824 results, 0 mismatches
+ptf16.3f [57344, 61440): 1073741824 results, 0 mismatches
+ptf16.3f [61440, 65536): 1073741824 results, 0 mismatches
+ptf16.a16 [0, 4096) and sqrt, fma, mac: 1075866085 results, 0 mismatches
+ptf16.a16 [4096, 8192): 1073741824 results, 0 mismatches
+ptf16.a16 [8192, 12288): 1073741824 results, 0 mismatches
+ptf16.a16 [12288, 16384): 1073741824 results, 0 mismatches
+ptf16.a16 [16384, 20480): 1073741824 results, 0 mismatches
+ptf16.a16 [20480, 24576): 1073741824 results, 0 mismatches
+ptf16.a16 [24576, 28672): 1073741824 results, 0 mismatches
+ptf16.a16 [28672, 32768): 1073741824 results, 0 mismatches
+ptf16.a16 [32768, 36864): 1073741824 results, 0 mismatches
+ptf16.a16 [36864, 40960): 1073741824 results, 0 mismatches
+ptf16.a16 [40960, 45056): 1073741824 results, 0 mismatches
+ptf16.a16 [45056, 49152): 1073741824 results, 0 mismatches
+ptf16.a16 [49152, 53248): 1073741824 results, 0 mismatches
+ptf16.a16 [53248, 57344): 1073741824 results, 0 mismatches
+ptf16.a16 [57344, 61440): 1073741824 results, 0 mismatches
+ptf16.a16 [61440, 65536): 1073741824 results, 0 mismatches
+ptf16.r2 [0, 4096) and sqrt, fma, mac: 1075866085 results, 0 mismatches
+ptf16.r2 [4096, 8192): 1073741824 results, 0 mismatches
+ptf16.r2 [8192, 12288): 1073741824 results, 0 mismatches
+ptf16.r2 [12288, 16384): 1073741824 results, 0 mismatches
+ptf16.r2 [16384, 20480): 1073741824 results, 0 mismatches
+ptf16.r2 [20480, 24576): 1073741824 results, 0 mismatches
+ptf16.r2 [24576, 28672): 1073741824 results, 0 mismatches
+ptf16.r2 [28672, 32768): 1073741824 results, 0 mismatches
+ptf16.r2 [32768, 36864): 1073741824 results, 0 mismatches
+ptf16.r2 [36864, 40960): 1073741824 results, 0 mismatches
+ptf16.r2 [40960, 45056): 1073741824 results, 0 mismatches
+ptf16.r2 [45056, 49152): 1073741824 results, 0 mismatches
+ptf16.r2 [49152, 53248): 1073741824 results, 0 mismatches
+ptf16.r2 [53248, 57344): 1073741824 results, 0 mismatches
+ptf16.r2 [57344, 61440): 1073741824 results, 0 mismatches
+ptf16.r2 [61440, 65536): 1073741824 results, 0 mismatches
+ptf32.4f: 44564882 results, 0 mismatches
+ptf32.a32b: 44564882 results, 0 mismatches
+ptf32.r3: 44564882 results, 0 mismatches
+takum8 [0, 256) and sqrt, fma, mac: 17890516 results, 0 mismatches
+takum16 [0, 4096) and sqrt, fma, mac: 1075866085 results, 0 mismatches
+takum16 [4096, 8192): 1073741824 results, 0 mismatches
+takum16 [8192, 12288): 1073741824 results, 0 mismatches
+takum16 [12288, 16384): 1073741824 results, 0 mismatches
+takum16 [16384, 20480): 1073741824 results, 0 mismatches
+takum16 [20480, 24576): 1073741824 results, 0 mismatches
+takum16 [24576, 28672): 1073741824 results, 0 mismatches
+takum16 [28672, 32768): 1073741824 results, 0 mismatches
+takum16 [32768, 36864): 1073741824 results, 0 mismatches
+takum16 [36864, 40960): 1073741824 results, 0 mismatches
+takum16 [40960, 45056): 1073741824 results, 0 mismatches
+takum16 [45056, 49152): 1073741824 results, 0 mismatches
+takum16 [49152, 53248): 1073741824 results, 0 mismatches
+takum16 [53248, 57344): 1073741824 results, 0 mismatches
+takum16 [57344, 61440): 1073741824 results, 0 mismatches
+takum16 [61440, 65536): 1073741824 results, 0 mismatches
+takum32: 44564882 results, 0 mismatches
+core vs raw path: 103428441001 results, 0 mismatches

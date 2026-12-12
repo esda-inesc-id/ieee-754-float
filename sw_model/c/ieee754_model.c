@@ -38,15 +38,7 @@ int ieee754_special_of(int data_w, int exp_w) {
   return data_w == 8 && exp_w == 4 ? IEEE754_SPECIAL_FN : IEEE754_SPECIAL_IEEE;
 }
 
-typedef struct {
-  int nan;
-  int snan;  // a signaling NaN: IEEE, the top fraction bit clear
-  int inf;
-  int zero;
-  int sign;
-  exp_t exp;
-  u128 man;
-} unpacked;
+typedef ieee754_unpacked unpacked;  // ieee754_model.h
 
 static u128 mask(int width) {
   if (width <= 0) return 0;
@@ -829,6 +821,40 @@ void ieee754_mac_stats(const ieee754_mac *mac, long *accs, long *lagged, long *l
   *accs = mac->c.stat_accs;
   *lagged = mac->c.stat_lagged;
   *lag_bits = mac->c.stat_lag_bits;
+}
+
+// an unpacked operand's encoding (unpack's inverse for the operands unpack gives)
+static u128 encode(const format *f, unpacked a) {
+  u128 s = (u128)a.sign << (f->data_w - 1);
+  u128 ones = (u128)((1ull << f->exp_w) - 1) << f->f_w;
+  if (a.nan) return ones | mask(f->f_w);  // a NaN of IEEE and FN formats
+  if (a.inf) return s | ones;
+  if (a.zero) return s;
+  exp_t field = (a.man >> f->f_w) & 1 ? a.exp : 0;
+  return s | ((u128)field << f->f_w) | (a.man & mask(f->f_w));
+}
+
+// SUBNORMALS 0: a subnormal operand is a zero of its sign (as unpack)
+static unpacked flush(const format *f, unpacked u) {
+  if (!f->subnormals && !u.nan && !u.inf && !((u.man >> f->f_w) & 1)) {
+    u.man = 0;
+    u.zero = 1;
+  }
+  return u;
+}
+
+void ieee754_mac_push_unpacked(ieee754_mac *mac, const ieee754_unpacked *a, const ieee754_unpacked *b) {
+  if (!mac->fast) {
+    ieee754_mac_push_w(mac, encode(&mac->c.f, *a), encode(&mac->c.f, *b));
+    return;
+  }
+  unpacked ua = flush(&mac->c.f, *a), ub = flush(&mac->c.f, *b);
+  if (mac->wide)
+    mac_fast_push_u256(&mac->c, &mac->s2, ua, ub);
+  else
+    mac_fast_push_u128(&mac->c, &mac->s, ua, ub);
+  mac->pushed = 1;
+  mac->rnd = rounding_mode;
 }
 
 void ieee754_mac_push_w(ieee754_mac *mac, ieee754_u128 a, ieee754_u128 b) {

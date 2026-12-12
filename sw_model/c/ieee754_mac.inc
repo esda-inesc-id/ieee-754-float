@@ -352,11 +352,10 @@ typedef struct {
   unsigned flags;
 } FAST;
 
-static void FN(mac_fast_push)(mac_cfg *m, FAST *s, u128 op_a, u128 op_b) {
+// a product of unpacked operands (unpack's, or the same fields from another format's unpack)
+static void FN(mac_fast_push_u)(mac_cfg *m, FAST *s, unpacked a, unpacked b) {
   const format *f = &m->f;
   const format *ae = &m->af;
-  unpacked a = unpack(f, op_a);
-  unpacked b = unpack(f, op_b);
   uint32_t a_lz = m->subnormals ? count_leading(a.man, f->man_w, 0) : 0;
   uint32_t b_lz = m->subnormals ? count_leading(b.man, f->man_w, 0) : 0;
   u128 a_man = shift_left(a.man, a_lz) & mask(f->man_w);
@@ -380,6 +379,10 @@ static void FN(mac_fast_push)(mac_cfg *m, FAST *s, u128 op_a, u128 op_b) {
   fl.valid_d1 = s->n != 0;
   s->flags = FN(mac_flags)(&fl, 1, a, b);
   s->n++;
+}
+
+static void FN(mac_fast_push)(mac_cfg *m, FAST *s, u128 op_a, u128 op_b) {
+  FN(mac_fast_push_u)(m, s, unpack(&m->f, op_a), unpack(&m->f, op_b));
 }
 
 // The stream's raw result (mac_finish_raw), the stream unchanged

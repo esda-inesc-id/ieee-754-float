@@ -8,6 +8,10 @@
 # make fam      PT-Float, posit and takum ops on the raw cores against their libraries: every
 #               8- and 16-bit pair (add, sub, mul, div) and root, 10^7 random 32-bit pairs;
 #               sqrt and fma against exact results (MPFR)
+# make core     the compile-time policies (the formats' codecs on Float's header cores, core.h)
+#               against the raw path checked by make fam: every 8- and 16-bit pair (add, sub,
+#               mul, div), every root, every 8-bit fma triple, 10^6 random fma triples above 8
+#               bits, MAC streams; 10^7 random 32-bit pairs
 # make class    the same programs with J. Lopes's Ptfloat3 class (PTF_REF_REV) and
 #               emu::Num<emu::Ptf>, bit for bit, for six PT-Float formats; class_hazard
 # make speed    ns per add and mul: previous libraries, raw-core ops, emu::Num
@@ -78,9 +82,12 @@ $(B)/takum_check: fam_check.c exact.h $(B)/takumlib.o $(B)/takum_core.o $(B)/mod
 	gcc $(CFLAGS) -DFAM_TAKUM $(TAKUM_INC) $< $(B)/takumlib.o $(B)/takum_core.o $(B)/model.o -lmpfr -lgmp -lm -o $@
 
 EMU_INC:=-I$(POSIT_SW)/ieee754 -I$(MODEL) -I$(CPPDIR) -I$(POSIT_SW) -I$(POSIT_SW)/pc -I$(PTF_SW)/pc -I$(TAKUM_SW)
-$(B)/emu_smoke: emu_smoke.cpp $(CPPDIR)/emu.h $(CPPDIR)/emu_any.h $(LIBS)
+FAM_EMU_H:=$(CPPDIR)/emu.h $(CPPDIR)/core.h $(POSIT_SW)/pc/posit_emu.h $(PTF_SW)/pc/ptfloat3_emu.h $(TAKUM_SW)/takum_emu.h
+$(B)/emu_smoke: emu_smoke.cpp $(FAM_EMU_H) $(CPPDIR)/emu_any.h $(LIBS)
 	g++ $(CXXFLAGS) $(EMU_INC) $< $(LIBS) -lm -o $@
-$(B)/speed: speed.cpp $(CPPDIR)/emu.h $(CPPDIR)/emu_any.h $(LIBS) $(B)/old_model.o
+$(B)/core_check: core_check.cpp $(FAM_EMU_H) $(LIBS)
+	g++ $(CXXFLAGS) $(EMU_INC) $< $(LIBS) -lm -o $@
+$(B)/speed: speed.cpp $(FAM_EMU_H) $(CPPDIR)/emu_any.h $(LIBS) $(B)/old_model.o
 	g++ $(CXXFLAGS) $(EMU_INC) $< $(LIBS) $(B)/old_model.o -lm -o $@
 
 ieee: $(B)/ieee_check
@@ -118,6 +125,17 @@ fam: $(B)/ptf_check $(B)/posit_check $(B)/takum_check
 	  sort > $(R)/fam_summary.txt
 	cat $(R)/fam_summary.txt
 
+core: $(B)/core_check
+	{ for f in posit8.0 posit8 takum8 ptf8.2f ptf8.a8 ptf8.t3; do echo "$$f 0 0 7"; done; \
+	  for f in posit16 posit16.1 takum16 ptf16.3f ptf16.a16 ptf16.r2; do for i in $$(seq 0 15); do \
+	    echo "$$f 0 1000000 7 $$((i*4096)) $$(((i+1)*4096))"; done; done; \
+	  for f in posit32 takum32 ptf32.4f ptf32.a32b ptf32.r3; do echo "$$f 10000000 1000000 7"; done; \
+	  echo "posit64 1000000 1000000 7"; } | \
+	  $(NICE) xargs -P $(JOBS) -L 1 $(B)/core_check > $(R)/core_vs_raw.raw 2>&1
+	grep -v MISMATCH $(R)/core_vs_raw.raw | sort -V > $(R)/core_vs_raw.txt
+	grep -h MISMATCH $(R)/core_vs_raw.raw | head -50 >> $(R)/core_vs_raw.txt
+	awk '/results/{n+=$$(NF-3); m+=$$(NF-1)} END {print "core vs raw path: " n " results, " m " mismatches"}' $(R)/core_vs_raw.txt | tee -a $(R)/core_vs_raw.txt
+
 # the class programs: Ptfloat3 (PTF_REF_REV's sources, the previous Float model) and emu
 class: $(B)/old_model.o $(B)/model.o $(B)/ptf.o
 	mkdir -p $(B)/ref/pc $(B)/ref/ieee754
@@ -152,5 +170,5 @@ smoke: $(B)/emu_smoke
 clean:
 	rm -rf $(B)
 
-.PHONY: ieee fam class speed smoke clean
+.PHONY: ieee fam core class speed smoke clean
 SHELL:=/bin/bash

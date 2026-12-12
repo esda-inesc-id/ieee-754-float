@@ -20,9 +20,9 @@ static double rlog() {
 // a fresh stream of the policy's MAC: the terms, rounded once
 template <class P> struct Ref {
   typedef typename P::word W;
-  ieee754_mac *m;
+  typename P::mac_t *m;
   Ref() : m(P::mac_new()) {}
-  ~Ref() { ieee754_mac_free(m); }
+  ~Ref() { P::mac_free(m); }
   Ref &t(W a, W b) {
     P::mac_push(m, a, b);
     return *this;
@@ -102,7 +102,7 @@ template <class P> long semantics(const char *name) {
     }
     // the MAC: x += and x -= of products, values and sums, from x's value; reads in between
     F x = c, y = a;
-    ieee754_mac *m = P::mac_new();
+    typename P::mac_t *m = P::mac_new();
     P::mac_push(m, c.v, P::one());
     for (int k = 0; k < 10; k++) {
       F p = rlog(), q = rlog();
@@ -130,7 +130,7 @@ template <class P> long semantics(const char *name) {
       }
       EXPECT(x.v, P::mac_value(m));
     }
-    ieee754_mac_free(m);
+    P::mac_free(m);
     W v = x.v;
     x *= b;
     EXPECT(x.v, P::mul(v, b.v));
@@ -143,7 +143,7 @@ template <class P> long semantics(const char *name) {
     x -= a * b;
     P::mac_push(m, P::neg(a.v), b.v);
     EXPECT(x.v, P::mac_value(m));
-    ieee754_mac_free(m);
+    P::mac_free(m);
   }
   printf("%-10s semantics: %ld checks, %ld mismatches\n", name, n, bad);
   return bad;

@@ -65,7 +65,7 @@ inline const AnyFormat &fmt() {
   return f;
 }
 
-struct Any {
+struct Any : CMac {
   typedef int64_t word;  // IEEE and takums: the code in the low dw bits; posits, PT-Floats: sign-extended
   struct Kind {
     bool on;

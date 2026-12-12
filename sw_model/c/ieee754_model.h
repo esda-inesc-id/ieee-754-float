@@ -105,6 +105,18 @@ double ieee754_to_double_w(ieee754_u128 bits, int data_w, int exp_w);
 // Streaming fmac: a clocked model of the mac pipeline.
 typedef struct ieee754_mac ieee754_mac;
 
+// An unpacked operand, as the cores take it: special flags, the sign, the biased exponent
+// (1 for zeros and subnormals) and the significand (the hidden bit included)
+typedef struct {
+  int nan;
+  int snan;  // a signaling NaN: IEEE, the top fraction bit clear
+  int inf;
+  int zero;
+  int sign;
+  uint64_t exp;
+  ieee754_u128 man;
+} ieee754_unpacked;
+
 // Returns NULL if the format is unsupported or the accumulator exceeds 256 bits
 // (lguard_w + rguard_w + 2 * (data_w - exp_w) + 5 <= 256).
 ieee754_mac *ieee754_mac_new(int data_w, int exp_w, int lguard_w, int rguard_w);
@@ -159,6 +171,9 @@ uint64_t ieee754_mac_result(ieee754_mac *mac);
 
 // push and result for any format, up to binary128
 void ieee754_mac_push_w(ieee754_mac *mac, ieee754_u128 a, ieee754_u128 b);
+// A product of unpacked operands (the RTL core's ports; another format's unpack straight in):
+// the same as ieee754_mac_push_w of their encodings
+void ieee754_mac_push_unpacked(ieee754_mac *mac, const ieee754_unpacked *a, const ieee754_unpacked *b);
 ieee754_u128 ieee754_mac_result_w(ieee754_mac *mac);
 // Ends the stream and returns the core's result before rounding: its sign, exponent
 // (exp_w + 1 bits) and significand (precision + 3 bits, the last one sticky; one's complement

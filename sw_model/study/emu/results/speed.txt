@@ -1,25 +1,25 @@
-ns/op, 1M ops each: old = the previous library op; core = unpack + Float's raw core op + pack (C);
-Num = emu::Num<policy> (a + b, a * b rounded, compile-time format); Any = emu::Num<emu::Any> (run-time format)
-format      old_add  old_mul core_add core_mul  Num_add  Num_mul  Any_add  Any_mul
-binary16       77.9     60.2     82.8     67.4     86.3     67.2     91.8     71.6
-bfloat16       78.7     61.5     82.9     67.0     87.5     68.5     91.8     70.9
-binary32       78.8     61.4     82.4     67.5     87.2     67.1     89.8     70.9
-ptf16.3f      100.9    111.5    209.1    196.0    209.8    194.2    212.9    196.8
-A16           120.9    131.5    226.2    214.0    227.0    212.8    228.6    214.5
-ptf32.4f      103.2    111.3    207.6    196.2    212.3    194.2    214.8    195.6
-A32b          114.7    122.7    216.5    206.2    221.0    206.4    222.6    206.6
-posit16.2      90.6     51.3    150.3    130.1    154.4    131.9    156.1    133.4
-posit32.2      98.4     51.2    151.6    131.2    154.6    134.4    160.0    136.5
-takum16       678.6    656.0    108.4     93.8    113.1     94.5    113.2     96.2
-takum32       662.9    650.8    108.2     93.4    112.5     94.6    113.5     96.4
+ns/op, 1M ops each: old = the previous library op (IEEE: Float's model before emu, 29f9aa5);
+Num = emu::Num<policy> (compile-time format, header cores); Any = emu::Num<emu::Any> (run-time format)
+format      old_add  old_mul  old_div  Num_add  Num_mul  Num_div  Any_add  Any_mul
+binary16       82.1     60.3     81.0     25.7     15.3     27.5     85.8     67.6
+bfloat16       79.6     59.7     82.4     19.9     13.6     27.2     88.0     68.5
+binary32       78.9     59.5     80.2     24.1     14.0     27.6     88.1     70.0
+ptf16.3f       99.8    108.4    121.8     50.8     45.1     76.7    207.4    195.9
+A16           120.5    129.1    136.9     48.5     44.5     59.6    221.0    210.3
+ptf32.4f      103.5    108.7    121.8     48.0     41.5     58.7    208.9    196.0
+A32b          114.9    126.4    136.2     52.6     45.6     61.9    220.3    202.7
+posit16.2      91.9     51.1     95.1     43.0     34.1     48.5    154.9    134.3
+posit32.2      94.6     51.8     94.2     45.1     37.0     51.4    155.2    135.8
+takum16       683.3    671.5     58.3     43.6     34.5     49.3    112.6     97.1
+takum32       681.6    672.3     58.3     41.7     32.6     47.6    112.8     95.0
 
 ns per op of emu::Num: a + b, x += a*b (MAC stream), c + a*b (ffma), a*b + c*d (one MAC stream)
 format          a+b  x+=a*b  c+a*b  a*b+c*d
-binary16       87.8    121.0    103.8    195.0
-binary32       88.0    151.0    102.4    230.5
-ptf16.3f      213.9    264.5    249.3    405.6
-A32b          222.5    276.1    273.8    439.3
-posit16.2     153.0    199.2    188.8    325.9
-posit32.2     157.5    200.0    187.9    326.2
-takum16       112.2    166.0    125.0    260.5
-takum32       112.9    168.8    123.0    260.1
+binary16       26.3     33.6     43.1     62.0
+binary32       25.8     39.7     41.6     66.0
+ptf16.3f       51.0     63.2     72.2    124.5
+A32b           51.8     75.5     72.6    123.0
+posit16.2      42.5     47.2     58.2     87.4
+posit32.2      45.1     62.2     60.3    100.9
+takum16        43.1     48.6     59.3     87.2
+takum32        42.9     56.8     57.3     92.7

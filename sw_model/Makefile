@@ -2,7 +2,7 @@
 #
 # make run CPROG=<example>|all|ieee754_tests   build and run a C++ program
 # make run PYPROG=<program> ARGS="..."         run a program in python/
-# make test                                    self-checks, raw core ops and math library
+# make test                                    self-checks, raw core ops, header cores and math library
 #                                              accuracy, needs no RTL tools
 # make check                                   bit-accuracy against TestFloat and the RTL
 # make fmac-accuracy                            fmac accuracy study (needs MPFR)
@@ -83,7 +83,18 @@ run-mac-fast-check: $(MAC_FAST_CHECK)
 $(MAC_FAST_CHECK): tests/mac_fast_check.c $(MODEL_OBJ) $(MODEL_HDR)
 	$(CC) $(CFLAGS) tests/mac_fast_check.c $(MODEL_OBJ) -lm -o $@
 
-test: run-tests run-raw-check run-fma-fast-check run-mac-fast-check run-math-accuracy
+# the header cores (cpp/core.h: unpack, core, pack, and the MAC) against the C model's raw
+# operations: every FP8 pair, random wider pairs, in the five rounding modes, subnormals on
+# and off
+CORE_CHECK:=$(BUILD_DIR)/core_check
+run-core-check: $(CORE_CHECK)
+	@for f in e4m3 e5m2 e3m4 e2m5; do $(CORE_CHECK) $$f 0 64000 1 || exit 1; done
+	@for f in b16 bf16 b32 e10m21 b64; do $(CORE_CHECK) $$f 100000 64000 1 || exit 1; done
+
+$(CORE_CHECK): tests/core_check.cpp cpp/core.h $(MODEL_OBJ) $(MODEL_HDR)
+	$(CXX) $(CXXFLAGS) tests/core_check.cpp $(MODEL_OBJ) -lm -o $@
+
+test: run-tests run-raw-check run-fma-fast-check run-mac-fast-check run-core-check run-math-accuracy
 
 FMAC_ACCURACY:=$(BUILD_DIR)/fmac_accuracy
 

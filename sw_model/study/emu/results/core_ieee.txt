@@ -1,0 +1,9 @@
+e4m3: 5187230 results, 0 mismatches
+e5m2: 5187230 results, 0 mismatches
+e3m4: 5187230 results, 0 mismatches
+e2m5: 5187230 results, 0 mismatches
+b32: 55314402 results, 0 mismatches
+e10m21: 55314402 results, 0 mismatches
+b64: 55314402 results, 0 mismatches
+b16: 17242152558 results, 0 mismatches
+bf16: 17242152558 results, 0 mismatches

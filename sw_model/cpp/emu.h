@@ -37,11 +37,16 @@
 // A pending sum holds up to 16 terms; more go into a MAC stream as they come (a value or a
 // sum put before such a sum, c + (...), then comes after its terms).
 //
-// Speed (study/emu/results/speed.txt): an operation costs its family's unpack, Float's core and
-// the family's pack (IEEE about as the previous model; takums 6x faster than takumlib; posits
-// and PT-Floats 1.6 to 1.9x their libraries' ops, for the core between unpack and pack); the
-// MACs (+=, -=, sums) run Float's fmac model without its pipeline registers
-// (ieee754_mac_set_fast, the same results). Link-time optimization (-flto) gained little.
+// The compile-time policies run Float's cores as header templates of their geometry (core.h:
+// add, sub, mul, div, sqrt, ffma and the fmac without its pipeline registers, bit for bit the
+// C model's ieee754_*_raw and ieee754_mac_set_fast), the operands unpacked by the family's
+// codec straight into the core's ports and the result rounded by its pack, all specialized to
+// the format at compile time, in 64-bit words where the geometry fits. emu::Any keeps the C
+// model's raw cores (the format chosen at run time).
+//
+// Speed (study/emu/results/speed.txt, ns per op): add, mul and div 1.2 to 16x faster than the
+// previous libraries (binary16 add 28 vs 86, PT-Float16 54 vs 109, posit16 47 vs 97, takum16
+// 46 vs 743); x += a*b 1.1 to 1.5x an add, c + a*b 1.4 to 1.6x, a*b + c*d 2 to 2.4x.
 
 #ifndef EMU_H
 #define EMU_H
@@ -54,9 +59,26 @@
 #include <type_traits>
 #include <utility>
 
+#include "core.h"
 #include "ieee754_model.h"
 
 namespace emu {
+
+//
+// A policy's MAC (mac_t, made by mac_new): the C model's (CMac), or a header one (HMac,
+// core.h's core::Mac)
+//
+struct CMac {
+  typedef ieee754_mac mac_t;
+  static void mac_free(mac_t *m) { ieee754_mac_free(m); }
+  static void mac_clear(mac_t *m) { ieee754_mac_clear(m); }
+};
+template <class M> struct HMac {
+  typedef M mac_t;
+  static mac_t *mac_new() { return new M(); }
+  static void mac_free(mac_t *m) { delete m; }
+  static void mac_clear(mac_t *m) { m->clear(); }
+};
 
 //
 // The MAC streams of += and -=, kept outside the numbers (which stay plain memory, 8 bytes)
@@ -66,7 +88,8 @@ namespace emu {
 //
 struct Stream {
   const void *obj;  // 0: a free slot
-  ieee754_mac *mac;
+  void *mac;        // the policy's mac_t
+  void (*del)(void *);
   int64_t val;
   long fid;  // the policy's format_id
 };
@@ -82,7 +105,7 @@ struct StreamTable {
     }
   }
   void erase(Stream *s) {  // backward-shift deletion
-    ieee754_mac_free(s->mac);
+    s->del(s->mac);
     size_t i = (size_t)(s - t);
     for (size_t j = (i + 1) & (cap - 1); t[j].obj; j = (j + 1) & (cap - 1)) {
       size_t h = hash(t[j].obj) & (cap - 1);
@@ -128,7 +151,7 @@ inline void stream_drop(const void *obj) {
   if (st) s.erase(st);
 }
 // the stream of obj, if it still holds val in format fid; else none (a stale one is freed)
-inline ieee754_mac *stream_get(const void *obj, int64_t val, long fid) {
+inline void *stream_get(const void *obj, int64_t val, long fid) {
   StreamTable &s = streams();
   Stream *st = s.find(obj);
   if (!st) return 0;
@@ -136,11 +159,12 @@ inline ieee754_mac *stream_get(const void *obj, int64_t val, long fid) {
   s.erase(st);
   return 0;
 }
-inline void stream_set(const void *obj, ieee754_mac *mac, int64_t val, long fid) {
+inline void stream_set(const void *obj, void *mac, void (*del)(void *), int64_t val, long fid) {
   StreamTable &s = streams();
   Stream *st = s.find(obj);
   if (!st) st = s.insert(obj);
   st->mac = mac;
+  st->del = del;
   st->val = val;
   st->fid = fid;
 }
@@ -148,11 +172,11 @@ inline size_t stream_count() { return streams().n; }
 
 // a MAC of the policy's format for pending sums, cleared after each (re-made when emu::Any's
 // format changes)
-template <class P> inline ieee754_mac *scratch_mac() {
-  static ieee754_mac *m = 0;
+template <class P> inline typename P::mac_t *scratch_mac() {
+  static typename P::mac_t *m = 0;
   static long id = -1;
   if (id != P::format_id()) {
-    if (m) ieee754_mac_free(m);
+    if (m) P::mac_free(m);
     m = P::mac_new();
     id = P::format_id();
   }
@@ -168,7 +192,7 @@ template <class P> class Sum {
   enum { CAP = 16 };
   word a[CAP], b[CAP];
   int n;
-  ieee754_mac *mac;  // the terms beyond CAP, and those before them (n is then 0)
+  typename P::mac_t *mac;  // the terms beyond CAP, and those before them (n is then 0)
 
   Sum(word x, word y) : n(1), mac(0) {
     a[0] = x;
@@ -182,7 +206,7 @@ template <class P> class Sum {
   Sum(const Sum &) = delete;
   Sum &operator=(const Sum &) = delete;
   ~Sum() {
-    if (mac) ieee754_mac_free(mac);
+    if (mac) P::mac_free(mac);
   }
 
   void push(word x, word y) {
@@ -204,7 +228,7 @@ template <class P> class Sum {
   void negate() {
     if (mac) {
       word v = value();
-      ieee754_mac_free(mac);
+      P::mac_free(mac);
       mac = 0;
       n = 1, a[0] = P::neg(v), b[0] = P::one();
       return;
@@ -227,10 +251,10 @@ template <class P> class Sum {
     if (n == 1) return P::mul(a[0], b[0]);
     if (n == 2 && b[1] == P::one()) return P::fma(a[0], b[0], a[1]);
     if (n == 2 && b[0] == P::one()) return P::fma(a[1], b[1], a[0]);
-    ieee754_mac *m = scratch_mac<P>();
+    typename P::mac_t *m = scratch_mac<P>();
     for (int i = 0; i < n; i++) P::mac_push(m, a[i], b[i]);
     word v = P::mac_value(m);
-    ieee754_mac_clear(m);
+    P::mac_clear(m);
     return v;
   }
 };
@@ -287,26 +311,27 @@ template <class P> class Num {
 
   // the MAC: the stream of this number, started from its value; terms pushed, then the value
   // read once
-  ieee754_mac *mac_open() {
-    ieee754_mac *mac = stream_get(this, (int64_t)v, P::format_id());
+  static void mac_del(void *m) { P::mac_free((typename P::mac_t *)m); }
+  typename P::mac_t *mac_open() {
+    typename P::mac_t *mac = (typename P::mac_t *)stream_get(this, (int64_t)v, P::format_id());
     if (!mac) {
       mac = P::mac_new();
       if (!P::is_zero(v)) P::mac_push(mac, v, P::one());
     }
     return mac;
   }
-  void mac_close(ieee754_mac *mac) {
+  void mac_close(typename P::mac_t *mac) {
     v = P::mac_value(mac);
-    stream_set(this, mac, (int64_t)v, P::format_id());
+    stream_set(this, mac, mac_del, (int64_t)v, P::format_id());
   }
   void mac_push(word a, word b) {
-    ieee754_mac *mac = mac_open();
+    typename P::mac_t *mac = mac_open();
     P::mac_push(mac, a, b);
     mac_close(mac);
   }
   void mac_push(const Sum<P> &s, bool neg) {  // the terms of a pending sum
     if (s.mac) return mac_push(neg ? P::neg(s.value()) : s.value(), P::one());
-    ieee754_mac *mac = mac_open();
+    typename P::mac_t *mac = mac_open();
     for (int i = 0; i < s.n; i++) P::mac_push(mac, neg ? P::neg(s.a[i]) : s.a[i], s.b[i]);
     mac_close(mac);
   }
@@ -600,21 +625,46 @@ template <class P> inline std::istream &operator>>(std::istream &is, Num<P> &a) 
 }
 
 //
-// IEEE 754: Float's units (ieee754_model.h): add, sub, mul, div, sqrt, ffma and fmac, each
-// pack_raw of the core's raw result. KIND: the special values (IEEE754_SPECIAL_*), by default
-// those of the OCP formats below 9 bits (E4M3: no infinities, one NaN). The MAC: fmac with
-// no left guard bits and RG right guard bits (default 8).
+// IEEE 754: Float's cores (core.h, the header transcription of ieee754_model.c's add, sub,
+// mul, div, sqrt and ffma cores, with core::IeeeCodec's unpack and pack in the rounding mode
+// of ieee754_set_rounding; no exception flags). KIND: the special values
+// (IEEE754_SPECIAL_*), by default those of the OCP formats below 9 bits (E4M3: no
+// infinities, one NaN). The MAC: fmac with no left guard bits and RG right guard bits
+// (default 8), core::Mac, or the C model's when made after ieee754_set_subnormals(0).
 //
 // Calls are parenthesized: other libraries' headers define function-like macros of these names.
 //
+template <int DW, int EW, int KIND, int RG> struct IeeeMac {
+  core::Mac<DW - EW, EW, RG, (DW <= 16), true> h;
+  ieee754_mac *c;  // without subnormals
+  IeeeMac() : c(0) {
+    if (!(ieee754_get_subnormals)()) {
+      if (KIND != IEEE754_SPECIAL_IEEE) ieee754_set_special(KIND);
+      c = (ieee754_mac_new)(DW, EW, 0, RG);
+      ieee754_mac_set_fast(c, 1);  // the same results, without the pipeline's registers
+      if (KIND != IEEE754_SPECIAL_IEEE) ieee754_set_special(IEEE754_SPECIAL_IEEE);
+    }
+  }
+  ~IeeeMac() {
+    if (c) ieee754_mac_free(c);
+  }
+  void clear() {
+    h.clear();
+    if (c) ieee754_mac_clear(c);
+  }
+};
+
 template <int DW, int EW, int KIND = (DW < 8 ? IEEE754_SPECIAL_FINITE : DW == 8 && EW == 4 ? IEEE754_SPECIAL_FN
                                                                                            : IEEE754_SPECIAL_IEEE),
           int RG = 8>
-struct Ieee {
+struct Ieee : HMac<IeeeMac<DW, EW, KIND, RG> > {
   typedef int64_t word;  // the encoding, in the low DW bits
+  typedef core::IeeeCodec<DW, EW, KIND> Codec;
+  typedef typename Codec::C Core;
+  typedef IeeeMac<DW, EW, KIND, RG> mac_t;
   static const int dw = DW, ew = EW;
   static long format_id() { return 0; }
-  struct Kind {  // the special values of the format, for one call
+  struct Kind {  // the special values of the format, for one call of the C model
     Kind() {
       if (KIND != IEEE754_SPECIAL_IEEE) ieee754_set_special(KIND);
     }
@@ -622,6 +672,8 @@ struct Ieee {
       if (KIND != IEEE754_SPECIAL_IEEE) ieee754_set_special(IEEE754_SPECIAL_IEEE);
     }
   };
+  static core::Op up(word a) { return Codec::unpack((uint64_t)a); }
+  static word pk(const core::Raw &r) { return (word)Codec::pack(r, (ieee754_get_rounding)()); }
   static word from_double(double d) {
     Kind k;
     return (word)(ieee754_from_double)(d, DW, EW);
@@ -630,33 +682,14 @@ struct Ieee {
     Kind k;
     return (ieee754_to_double)((uint64_t)a, DW, EW);
   }
-  static word add(word a, word b) {
-    Kind k;
-    return (word)(ieee754_add)((uint64_t)a, (uint64_t)b, DW, EW);
-  }
-  static word sub(word a, word b) {
-    Kind k;
-    return (word)(ieee754_sub)((uint64_t)a, (uint64_t)b, DW, EW);
-  }
-  static word mul(word a, word b) {
-    Kind k;
-    return (word)(ieee754_mul)((uint64_t)a, (uint64_t)b, DW, EW);
-  }
-  static word div(word a, word b) {
-    Kind k;
-    return (word)(ieee754_div)((uint64_t)a, (uint64_t)b, DW, EW);
-  }
-  static word sqrt(word a) {
-    Kind k;
-    int s;
-    uint64_t e;
-    ieee754_u128 m;
-    unsigned f = (ieee754_sqrt_raw)((uint64_t)a, DW, EW, &s, &e, &m);
-    return (word)(ieee754_pack_raw)(f, s, e, m, DW, EW);
-  }
+  static word add(word a, word b) { return pk(Core::add(up(a), up(b))); }
+  static word sub(word a, word b) { return pk(Core::sub(up(a), up(b))); }
+  static word mul(word a, word b) { return pk(Core::mul(up(a), up(b))); }
+  static word div(word a, word b) { return pk(Core::div(up(a), up(b))); }
+  static word sqrt(word a) { return pk(Core::sqrt(up(a))); }
   static word fma(word a, word b, word c) {
-    Kind k;
-    return (word)(ieee754_fma)((uint64_t)a, (uint64_t)b, (uint64_t)c, DW, EW);
+    Kind k;  // below precision 5, the C model's
+    return pk(Core::fma(up(a), up(b), up(c)));
   }
   static word neg(word a) { return a ^ ((word)1 << (DW - 1)); }
   static bool neg_sign(word a) { return (a >> (DW - 1)) & 1; }
@@ -665,20 +698,19 @@ struct Ieee {
   static bool le(word a, word b) { return to_double(a) <= to_double(b); }
   static bool eq(word a, word b) { return to_double(a) == to_double(b); }
   static word one() { return (word)(((1ull << (EW - 1)) - 1) << (DW - EW - 1)); }
-  static ieee754_mac *mac_new() {
-    Kind k;
-    ieee754_mac *m = (ieee754_mac_new)(DW, EW, 0, RG);
-    ieee754_mac_set_fast(m, 1);  // the same results, without the pipeline's registers
-    return m;
+  static void mac_push(mac_t *mac, word a, word b) {
+    if (mac->c)
+      (ieee754_mac_push)(mac->c, (uint64_t)a, (uint64_t)b);
+    else
+      mac->h.push(up(a), up(b));
   }
-  static void mac_push(ieee754_mac *mac, word a, word b) { (ieee754_mac_push)(mac, (uint64_t)a, (uint64_t)b); }
-  static word mac_value(const ieee754_mac *mac) {
-    Kind k;
-    int s;
-    uint64_t e;
+  static word mac_value(const mac_t *mac) {
+    if (!mac->c) return pk(mac->h.value());
+    core::Raw r;
     ieee754_u128 m;
-    unsigned f = (ieee754_mac_peek_raw)(mac, &s, &e, &m);
-    return (word)(ieee754_pack_raw)(f, s, e, m, DW, EW);
+    r.flags = (ieee754_mac_peek_raw)(mac->c, &r.sign, &r.exp, &m);
+    r.man = (uint64_t)m;
+    return pk(r);
   }
 };
 
