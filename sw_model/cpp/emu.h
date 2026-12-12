@@ -580,6 +580,12 @@ template <class P> inline Num<P> sqrt(const Num<P> &a) { return Num<P>::raw(P::s
 template <class P> inline Num<P> sqrt(const Sum<P> &a) { return sqrt(Num<P>(a)); }
 template <class P> inline Num<P> fabs(const Num<P> &a) { return P::neg_sign(a.v) ? -a : a; }
 template <class P> inline Num<P> abs(const Num<P> &a) { return fabs(a); }
+// a pending sum passed to a one-argument function is rounded first, as sqrt's
+template <class P> inline Num<P> fabs(const Sum<P> &a) { return fabs(Num<P>(a)); }
+template <class P> inline Num<P> abs(const Sum<P> &a) { return fabs(Num<P>(a)); }
+template <class P> inline bool isnan(const Sum<P> &a) { return isnan(Num<P>(a)); }
+template <class P> inline bool isinf(const Sum<P> &a) { return isinf(Num<P>(a)); }
+template <class P> inline bool isfinite(const Sum<P> &a) { return isfinite(Num<P>(a)); }
 template <class P> inline Num<P> fmin(const Num<P> &a, const Num<P> &b) { return b < a ? b : a; }
 template <class P> inline Num<P> fmax(const Num<P> &a, const Num<P> &b) { return a < b ? b : a; }
 template <class P> inline bool isnan(const Num<P> &a) { return std::isnan(P::to_double(a.v)); }
@@ -598,7 +604,8 @@ template <class P> inline Num<P> pow(const Num<P> &a, int n) {
   return r;
 }
 #define EMU_F1(fn) \
-  template <class P> inline Num<P> fn(const Num<P> &a) { return Num<P>(std::fn(P::to_double(a.v))); }
+  template <class P> inline Num<P> fn(const Num<P> &a) { return Num<P>(std::fn(P::to_double(a.v))); } \
+  template <class P> inline Num<P> fn(const Sum<P> &a) { return fn(Num<P>(a)); }
 EMU_F1(sin) EMU_F1(cos) EMU_F1(tan) EMU_F1(asin) EMU_F1(acos) EMU_F1(atan) EMU_F1(exp) EMU_F1(exp2)
 EMU_F1(expm1) EMU_F1(log) EMU_F1(log2) EMU_F1(log10) EMU_F1(log1p) EMU_F1(cbrt) EMU_F1(floor) EMU_F1(ceil)
 EMU_F1(round) EMU_F1(trunc) EMU_F1(sinh) EMU_F1(cosh) EMU_F1(tanh) EMU_F1(asinh) EMU_F1(acosh) EMU_F1(atanh)
