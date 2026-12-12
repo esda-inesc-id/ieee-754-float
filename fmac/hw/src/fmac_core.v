@@ -191,20 +191,20 @@ module fmac_core #(
 
    reg [EXP_W+1:0] acc_exp_reg, acc_exp_reg2;
    reg [ACC_W+EXTRA:0] acc_man_reg;
-   // the EXTRA-1 bits below the rounded accumulator are zero and not stored
-   reg [ACC_W+1:0] acc_man_reg2;
+   // the other accumulator, as fed back: whole (with its low bits and sticky bit) in the drain
+   reg [ACC_W+EXTRA:0] acc_man_reg2;
 
    // Feedback rounded to nearest, ties to even, dropping the EXTRA low bits
    wire acc_rnd = acc_man_reg[EXTRA-1] & (acc_man_reg[EXTRA] | (|acc_man_reg[EXTRA-2:0]));
    wire [ACC_W:0] acc_fb = acc_man_reg[ACC_W+EXTRA:EXTRA] + {{ACC_W{1'b0}}, acc_rnd};
 
    wire [EXP_W+1:0] A_exp_int = valid_d2 ? mul_exp_reg : acc_exp_reg2;
-   wire [ACC_W+EXTRA:0] A_man_int = valid_d2 ? mul_man_c : {acc_man_reg2, {(EXTRA - 1) {1'b0}}};
+   wire [ACC_W+EXTRA:0] A_man_int = valid_d2 ? mul_man_c : acc_man_reg2;
    // a negative product that is the smaller addend is aligned as a magnitude and negated
    // after the shift (sticky included), so the carry-in completes its two's complement
    // (the smaller addend has EXTRA - 1 low zero bits, which are not stored)
-   wire [ACC_W+1:0] A_man_pos = valid_d2 ?
-      {{(LGUARD_W + 2) {1'b0}}, mul_man_reg, {(RGUARD_W + 1) {1'b0}}} : acc_man_reg2;
+   wire [ACC_W+EXTRA:0] A_man_pos = valid_d2 ?
+      {{(LGUARD_W + 2) {1'b0}}, mul_man_reg, {(RGUARD_W + EXTRA) {1'b0}}} : acc_man_reg2;
 
    wire cin_int = valid_d2 & mul_sign_reg;
 
@@ -219,9 +219,18 @@ module fmac_core #(
    localparam STEP_LZ_W = $clog2(STEP + 2);
    wire [EXP_W+1:0] acc_exp_lsh;
    wire [ACC_W+1:0] B_man_c;
+   // the drain (no product follows, ~valid_d2): the accumulator whole, not rounded, so the two
+   // accumulators are added with their low bits and sticky bits and the stream is rounded once,
+   // by pack; a right shift ORs the bit it drops into the sticky bit
+   wire [ACC_W+EXTRA:0] acc_un;
    generate
       if (STEP == 1) begin : gen_step1
          assign acc_exp_lsh = acc_exp_reg - 1'b1;
+         assign acc_un =
+            acc_clr ? {(ACC_W + EXTRA + 1) {1'b0}} :
+            ovf_int ? {acc_man_reg[ACC_W+EXTRA], acc_man_reg[ACC_W+EXTRA:2], |acc_man_reg[1:0]} :
+            undf_int ? {acc_man_reg[ACC_W+EXTRA-1:0], 1'b0} :
+            acc_man_reg;
          assign B_man_c =
             acc_clr ? {(ACC_W + 2) {1'b0}} :
             ovf_int ? {acc_man_reg[ACC_W+EXTRA], acc_fb} :
@@ -238,6 +247,11 @@ module fmac_core #(
          );
          wire [STEP_LZ_W-1:0] step_sh = step_lz - 1'b1;
          assign acc_exp_lsh = acc_exp_reg - step_sh;
+         assign acc_un =
+            acc_clr ? {(ACC_W + EXTRA + 1) {1'b0}} :
+            ovf_int ? {acc_man_reg[ACC_W+EXTRA], acc_man_reg[ACC_W+EXTRA:2], |acc_man_reg[1:0]} :
+            undf_int ? acc_man_reg << step_sh :
+            acc_man_reg;
          assign B_man_c =
             acc_clr ? {(ACC_W + 2) {1'b0}} :
             ovf_int ? {acc_man_reg[ACC_W+EXTRA], acc_fb} :
@@ -252,6 +266,7 @@ module fmac_core #(
       acc_exp_reg;
    wire [EXP_W+1:0] B_exp_int;
    wire [ACC_W+1:0] B_man_hi;
+   wire [ACC_W+EXTRA:0] B_full;
    generate
       if (PRE) begin : gen_preload
          wire first = valid_d2 & ~valid_d3;
@@ -262,6 +277,7 @@ module fmac_core #(
          assign B_man_hi = B_man_c;
       end
    endgenerate
+   assign B_full = valid_d2 ? {B_man_hi, {(EXTRA - 1) {1'b0}}} : acc_un;
 
    wire comp;
    generate
@@ -280,10 +296,10 @@ module fmac_core #(
    endgenerate
 
    wire [EXP_W+1:0] A_exp = comp ? A_exp_int : B_exp_int;
-   wire [ACC_W+EXTRA:0] A_man = comp ? A_man_int : {B_man_hi, {(EXTRA - 1) {1'b0}}};
+   wire [ACC_W+EXTRA:0] A_man = comp ? A_man_int : B_full;
 
    wire [EXP_W+1:0] B_exp = comp ? B_exp_int : A_exp_int;
-   wire [ACC_W+1:0] B_man = comp ? B_man_hi : A_man_pos;
+   wire [ACC_W+EXTRA:0] B_man = comp ? B_full : A_man_pos;
    wire inv_int = ~comp & cin_int;
 
    // from a shift of ACC_W + EXTRA on, every bit of the smaller addend is below the adder's
@@ -299,15 +315,15 @@ module fmac_core #(
    generate
       if (IEEE) begin : gen_sticky_shift
          // the whole addend shifted, the bits below the cut ORed (cheaper than a mask)
-         wire [ACC_W+1+SH_LIM:0] B_man_in = $signed({B_man, {SH_LIM{1'b0}}}) >>> shift;
-         assign B_al = {B_man_in[ACC_W+1+SH_LIM-:ACC_W+EXTRA], |B_man_in[ACC_W+1:0]};
+         wire [ACC_W+EXTRA+SH_LIM:0] B_man_in = $signed({B_man, {SH_LIM{1'b0}}}) >>> shift;
+         assign B_al = {B_man_in[ACC_W+EXTRA+SH_LIM-:ACC_W+EXTRA], |B_man_in[SH_LIM:0]};
       end else begin : gen_sticky_mask
          // other formats leave the low bits of a whole shifted word never set (their products'
          // low zeros and narrow exponent spans): only the kept bits are shifted, and the sticky
          // bit is B_man's bits j with j + EXTRA - 2 < shift, from a mask
-         wire [ACC_W+EXTRA-1:0] B_man_sh = $signed({B_man, {(EXTRA - 2) {1'b0}}}) >>> shift;
+         wire [ACC_W+EXTRA-1:0] B_man_sh = $signed(B_man[ACC_W+EXTRA:1]) >>> shift;
          wire [ACC_W+EXTRA-1:0] keep = {(ACC_W + EXTRA) {1'b1}} << shift;
-         assign B_al = {B_man_sh, |(B_man & ~keep[ACC_W+EXTRA-1:EXTRA-2])};
+         assign B_al = {B_man_sh, |(B_man[ACC_W+EXTRA:1] & ~keep) | B_man[0]};
       end
    endgenerate
 
@@ -363,10 +379,10 @@ module fmac_core #(
    always @(posedge clk, posedge rst) begin
       if (rst) begin
          acc_exp_reg2 <= {(EXP_W + 2) {1'b0}};
-         acc_man_reg2 <= {(ACC_W + 2) {1'b0}};
+         acc_man_reg2 <= {(ACC_W + EXTRA + 1) {1'b0}};
       end else begin
          acc_exp_reg2 <= B_exp_int;
-         acc_man_reg2 <= B_man_hi;
+         acc_man_reg2 <= B_full;
       end
    end
 

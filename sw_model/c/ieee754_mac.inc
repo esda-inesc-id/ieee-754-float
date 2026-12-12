@@ -143,6 +143,26 @@ static void FN(mac_feedback)(mac_cfg *m, const REGS *r, int clr, int prod, exp_t
   int ovf = acc_top ^ acc_top1;
   int undf = !(acc_top1 ^ acc_top2) && wf(_nz)(r->acc_man);
   word acc_fb = FN(mac_acc_fb)(m, r);
+  if (!prod && !clr) {
+    // the drain (no product follows): the two accumulators are added unrounded, with their
+    // sticky bits, so the stream's sum is rounded once, by pack. The shifts as below, on the
+    // whole accumulator; a right shift ORs the bit it drops into the sticky bit
+    word acc = r->acc_man;
+    if (ovf) {
+      *exp_o = (r->acc_exp + 1) & ae->exp_mask;
+      word sh = wf(_or)(wf(_shr)(acc, 1), wf(_from)((u128)wf(_bit)(acc, 0)));
+      *man_o = wf(_or)(wf(_and)(sh, wf(_mask)(word_w - 1)), wf(_shl)(wf(_from)((u128)acc_top), (uint32_t)(word_w - 1)));
+    } else if (undf) {
+      uint32_t lsc = FN(count_leading_w)(acc, word_w, acc_top);
+      uint32_t sh = lsc - 2 < (uint32_t)m->step ? lsc - 2 : (uint32_t)m->step;
+      *exp_o = (r->acc_exp - sh) & ae->exp_mask;
+      *man_o = wf(_and)(wf(_shl)(acc, sh), wf(_mask)(word_w));
+    } else {
+      *exp_o = r->acc_exp;
+      *man_o = acc;
+    }
+    return;
+  }
   if (clr) {
     *exp_o = m->exp_zero;
     *man_o = wf(_from)(0);

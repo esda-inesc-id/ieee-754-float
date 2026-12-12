@@ -425,6 +425,23 @@ template <int MW, int EW, int RG, bool LOOP1, bool SUBN> struct Mac {
     }
   }
 
+  // the drain (no product follows): the accumulator whole, not rounded, with the same shifts
+  // (a right shift ORs the bit it drops into the sticky bit): the stream is rounded once, by pack
+  static void drain(uint64_t acc_exp, W acc, uint64_t *exp_o, W *man_o) {
+    int top = bit(acc, WORD_W - 1), top1 = bit(acc, WORD_W - 2), top2 = bit(acc, WORD_W - 3);
+    int ovf = top ^ top1, undf = !(top1 ^ top2) && acc != 0;
+    if (ovf) {
+      *exp_o = (acc_exp + 1) & AMASK;
+      *man_o = (W(top) << (WORD_W - 1)) | (((acc >> 1) | (acc & 1)) & wmask(WORD_W - 1));
+    } else if (undf) {
+      *exp_o = (acc_exp - 1) & AMASK;
+      *man_o = (acc << 1) & wmask(WORD_W);
+    } else {
+      *exp_o = acc_exp;
+      *man_o = acc;
+    }
+  }
+
   static void align(uint64_t a_exp, W a_man, int a_neg, uint64_t b_exp, W b_man, uint64_t *exp_o, W *big_o,
                     W *small_o) {
     int comp = asigned(a_exp) >= asigned(b_exp);
@@ -495,8 +512,8 @@ template <int MW, int EW, int RG, bool LOOP1, bool SUBN> struct Mac {
     } else {
       uint64_t x_exp = EXP_ZERO, y_exp;
       W x_man = 0, y_man, big, small;
-      if (n >= 2) feedback(exp[n & 1], man[n & 1], 0, &x_exp, &x_man);
-      feedback(exp[(n - 1) & 1], man[(n - 1) & 1], 0, &y_exp, &y_man);
+      if (n >= 2) drain(exp[n & 1], man[n & 1], &x_exp, &x_man);
+      drain(exp[(n - 1) & 1], man[(n - 1) & 1], &y_exp, &y_man);
       align(x_exp, x_man, 0, y_exp, y_man, &acc_exp, &big, &small);
       acc = (big + small) & wmask(WORD_W);
     }
